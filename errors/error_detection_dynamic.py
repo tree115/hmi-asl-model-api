@@ -52,8 +52,6 @@ GROUPS_V2 = {
             np.arange(_V2_LAYOUT.positions.start, _V2_LAYOUT.positions.stop),
             np.arange(V2_BILATERAL_START, V2_BILATERAL_START + 4),
             np.arange(V2_FACE_START, V2_FACE_START + 40),
-            np.arange(_V2_LAYOUT.presence.start, _V2_LAYOUT.presence.stop),
-            np.arange(V2_MASK_START, V2_MASK_START + 6),
         ]
     ),
     "movement": np.arange(_V2_LAYOUT.velocity.start, _V2_LAYOUT.velocity.stop),
@@ -117,9 +115,45 @@ FEATURES = {
     },
 }
 FEATURES_V2 = {
-    index: {"feature": f"holistic_feature_{index}", "unit": "normalized"}
+    index: {"feature": f"sequence_feature_{index}", "unit": "normalized"}
     for index in range(FEATURE_COUNT_V2)
 }
+_HAND_POINTS = (
+    "wrist", "thumb_cmc", "thumb_mcp", "thumb_ip", "thumb_tip",
+    "index_mcp", "index_pip", "index_dip", "index_tip",
+    "middle_mcp", "middle_pip", "middle_dip", "middle_tip",
+    "ring_mcp", "ring_pip", "ring_dip", "ring_tip",
+    "pinky_mcp", "pinky_pip", "pinky_dip", "pinky_tip",
+)
+_POSE_POINTS = ("nose", "left_eye", "right_eye", "left_ear", "right_ear",
+                "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
+                "left_wrist", "right_wrist")
+_position_names = []
+for _side in ("dominant", "other"):
+    _position_names.extend(f"{_side}_{point}_{axis}" for point in _HAND_POINTS for axis in ("x", "y"))
+_position_names.extend(f"pose_{point}_{axis}" for point in _POSE_POINTS for axis in ("x", "y"))
+_position_names.extend(f"lip_{point}_{axis}" for point in range(40) for axis in ("x", "y"))
+for _index, _name in enumerate(_position_names):
+    FEATURES_V2[_index] = {"feature": _name, "unit": "normalized"}
+for _side, _block in (("dominant", _V2_LAYOUT.dominant_local), ("other", _V2_LAYOUT.other_local)):
+    for _offset, _name in enumerate(
+        f"{_side}_{point}_{axis}_local"
+        for point in _HAND_POINTS
+        for axis in ("x", "y")
+    ):
+        FEATURES_V2[_block.start + _offset] = {"feature": _name, "unit": "normalized"}
+for _offset, _name in enumerate(_position_names):
+    FEATURES_V2[_V2_LAYOUT.velocity.start + _offset] = {
+        "feature": f"velocity_{_name}", "unit": "normalized_per_frame"
+    }
+for _index, _name in enumerate((
+    "dominant_elbow_angle", "dominant_forearm_x", "dominant_forearm_y",
+    "other_elbow_angle", "other_forearm_x", "other_forearm_y",
+), start=V2_ARM_START):
+    FEATURES_V2[_index] = {"feature": _name, "unit": "normalized"}
+_presence_names = ("dominant_hand_present", "other_hand_present", "pose_present", "lips_present")
+for _offset, _name in enumerate(_presence_names):
+    FEATURES_V2[_V2_LAYOUT.presence.start + _offset] = {"feature": _name, "unit": "boolean"}
 _V2_EXTRA_NAMES = (
     *(f"{side}_{feature}" for side in ("dominant", "other") for feature in (
         "elbow_angle",
@@ -169,11 +203,11 @@ for index, name in enumerate(_V2_EXTRA_NAMES, start=_V2_LAYOUT.sequence_dim):
 if len(_V2_EXTRA_NAMES) != FEATURE_COUNT_V2 - _V2_LAYOUT.sequence_dim:
     raise RuntimeError("v2 feature metadata does not match the feature layout")
 _v2_group_indices = np.concatenate(tuple(GROUPS_V2.values()))
-if (
-    len(_v2_group_indices) != FEATURE_COUNT_V2
-    or not np.array_equal(np.sort(_v2_group_indices), np.arange(FEATURE_COUNT_V2))
-):
-    raise RuntimeError("v2 feature groups must cover every feature exactly once")
+if len(_v2_group_indices) + (_V2_LAYOUT.presence.stop - _V2_LAYOUT.presence.start) + 6 != FEATURE_COUNT_V2:
+    raise RuntimeError("v2 feature groups and quality features do not cover the feature layout")
+
+QUALITY_INDICES_V2 = np.concatenate((np.arange(_V2_LAYOUT.presence.start, _V2_LAYOUT.presence.stop),
+                                     np.arange(V2_MASK_START, V2_MASK_START + 6)))
 
 _FEATURE_COUNTS = {
     SCHEMA_VERSION: FEATURE_COUNT,
@@ -543,6 +577,72 @@ def _temporal_deviation(
     return deviation
 
 
+def _annotate_deviation(deviation):
+    delta = deviation["actual"] - deviation["reference"]
+    z_abs = abs(deviation["z_score"])
+    deviation["direction"] = "higher" if delta > 0 else "lower" if delta < 0 else "same"
+    deviation["severity"] = "minor" if z_abs < 3 else "moderate" if z_abs < 5 else "major"
+    return deviation
+
+
+def _top_temporal_deviations(z, actual, reference, feature_indices, names, feature_metadata, top_k):
+    candidates_by_feature = {}
+    for time_index, local_feature in np.argwhere(np.abs(z) > 2):
+        deviation = _temporal_deviation(
+            z[time_index:time_index + 1, local_feature:local_feature + 1],
+            actual[time_index:time_index + 1, local_feature:local_feature + 1],
+            reference[time_index:time_index + 1, local_feature:local_feature + 1],
+            [feature_indices[local_feature]], names, feature_metadata,
+        )
+        deviation["time_step"] = int(time_index)
+        deviation = _annotate_deviation(deviation)
+        feature = deviation["feature"]
+        current = candidates_by_feature.get(feature)
+        if current is None or abs(deviation["z_score"]) > abs(current["z_score"]):
+            candidates_by_feature[feature] = deviation
+    candidates = list(candidates_by_feature.values())
+    candidates.sort(key=lambda item: abs(item["z_score"]), reverse=True)
+    return candidates[:top_k]
+
+
+def _quality_report(sequence, schema_version):
+    if schema_version != SCHEMA_VERSION_V2 or not len(sequence):
+        return {"coverage": {}, "warnings": []}
+    quality_names = {
+        "dominant_hand_present": _V2_LAYOUT.presence.start,
+        "other_hand_present": _V2_LAYOUT.presence.start + 1,
+        "pose_present": _V2_LAYOUT.presence.start + 2,
+        "lips_present": _V2_LAYOUT.presence.start + 3,
+        "dominant_local_frame_valid": V2_MASK_START,
+        "other_local_frame_valid": V2_MASK_START + 1,
+        "dominant_arm_present": V2_MASK_START + 2,
+        "other_arm_present": V2_MASK_START + 3,
+        "both_hands_present": V2_MASK_START + 4,
+        "face_anchors_present": V2_MASK_START + 5,
+    }
+    coverage = {name: round(float(np.mean(sequence[:, index] > 0.5)), 3)
+                for name, index in quality_names.items()}
+    warnings = [{"code": "low_tracking_coverage", "feature": name, "coverage": value}
+                for name, value in coverage.items() if value < 0.8]
+    return {"coverage": coverage, "warnings": warnings}
+
+
+def _empty_detection(use, sequence, schema_version, top_k):
+    return {
+        "score": None,
+        "dtw_distance": None,
+        "components": {group: {"score": None, "deviations": []} for group in use},
+        "errors": ["no_hand"],
+        "quality": _quality_report(sequence, schema_version),
+        "deviation_policy": {
+            "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
+            "max_items_per_component": top_k,
+            "severity_thresholds": {"minor": "2 < |z| < 3", "moderate": "3 <= |z| < 5", "major": "|z| >= 5"},
+            "distinct_features_only": True,
+        },
+    }
+
+
 """
 1. Kiểm tra dữ liệu đầu vào.
 2. Lấy template của chữ cần đánh giá (J hoặc Z).
@@ -563,6 +663,7 @@ def detect_errors(
     use=("handshape", "orientation", "location", "movement", "duration"),
     duration_seconds=None,  # thời gian thực hiện động tác
     movement_features=None,  # đặc trưng chuyển động
+    top_k=3,
 ):
     """Compare a sample against a DTW-aligned schema-matched label template.
 
@@ -571,6 +672,8 @@ def detect_errors(
     """
     if not use:
         raise ValueError("use phải chứa ít nhất một nhóm đặc trưng")
+    if not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
     if target not in templates["labels"].tolist():
         raise KeyError(target)
     schema_version = int(templates.get("schema_version", SCHEMA_VERSION))
@@ -603,32 +706,33 @@ def detect_errors(
         or not np.isfinite(sequence).all()
         or not has_hand
     ):
-        return {
-            "score": None,
-            "components": {group: {"score": None, "deviations": []} for group in use},
-            "errors": ["no_hand"],
-        }
+        return _empty_detection(use, sequence, schema_version, top_k)
     if "duration" in use and duration_seconds is None:
         raise ValueError("duration_seconds cần có khi chấm nhóm duration")
     if not np.isfinite(movement_features).all():
-        return {
-            "score": None,
-            "components": {group: {"score": None, "deviations": []} for group in use},
-            "errors": ["no_hand"],
-        }
+        return _empty_detection(use, sequence, schema_version, top_k)
 
     # lấy template tương ứng và chữ cần đánh giá
     label_index = templates["labels"].tolist().index(target)
     reference = templates["means"][label_index]
     std = templates["stds"][label_index]
     # căn chỉnh chuỗi đầu vào bằng DTW
-    aligned, dtw_distance = _align_to_template(
-        sequence,
-        reference,
-        np.maximum(std, _STD_MINS[schema_version][None, :]),
-    )
+    alignment_scale = np.maximum(std, _STD_MINS[schema_version][None, :])
+    if schema_version == SCHEMA_VERSION_V2:
+        alignment_scale = alignment_scale.copy()
+        alignment_scale[:, QUALITY_INDICES_V2] = 1e6
+    aligned, dtw_distance = _align_to_template(sequence, reference, alignment_scale)
     z = (aligned - reference) / std  # Tính Z-score cho từng đặc trưng tại từng frame.
-    result = {"components": {}, "dtw_distance": round(dtw_distance, 4)}
+    result = {
+        "components": {}, "dtw_distance": round(dtw_distance, 4),
+        "quality": _quality_report(sequence, schema_version),
+        "deviation_policy": {
+            "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
+            "max_items_per_component": top_k,
+            "severity_thresholds": {"minor": "2 < |z| < 3", "moderate": "3 <= |z| < 5", "major": "|z| >= 5"},
+            "distinct_features_only": True,
+        },
+    }
 
     # đánh giá từng nhóm đặc trưng và tính điểm tổng thể
     for group in use:
@@ -640,16 +744,14 @@ def detect_errors(
             z_duration = (duration_seconds - mean) / std_duration
             deviation = []
             if abs(z_duration) > 2:
-                deviation.append(
-                    {
+                deviation.append(_annotate_deviation({
                         "feature": "duration",
                         "reference": round(mean, 4),
                         "actual": round(duration_seconds, 4),
                         "delta": round(duration_seconds - mean, 4),
                         "unit": "seconds",
                         "z_score": round(float(z_duration), 2),
-                    }
-                )
+                    }))
             result["components"][group] = {
                 "score": round(float(_score(np.asarray([z_duration]))), 1),
                 "deviations": deviation,
@@ -667,24 +769,14 @@ def detect_errors(
             )
             movement_z = (movement_features - movement_mean) / movement_std
             group_score = _score(np.concatenate([group_z.ravel(), movement_z]))
-            if group_z.size and np.max(np.abs(group_z)) >= np.max(np.abs(movement_z)):
-                if np.max(np.abs(group_z)) > 2:
-                    deviations.append(
-                        _temporal_deviation(
-                            group_z,
-                            aligned[:, indices],
-                            reference[:, indices],
-                            indices,
-                            names,
-                            feature_metadata,
-                        )
-                    )
-            elif np.max(np.abs(movement_z)) > 2:
-                movement_index = int(np.argmax(np.abs(movement_z)))
+            deviations.extend(_top_temporal_deviations(
+                group_z, aligned[:, indices], reference[:, indices], indices,
+                names, feature_metadata, top_k,
+            ))
+            for movement_index in np.flatnonzero(np.abs(movement_z) > 2):
                 metadata = movement_metadata[movement_index]
                 scale = metadata.get("scale", 1.0)
-                deviations.append(
-                    {
+                deviations.append(_annotate_deviation({
                         "feature": metadata["feature"],
                         "reference": round(
                             float(movement_mean[movement_index] * scale), 4
@@ -704,18 +796,13 @@ def detect_errors(
                         ),
                         "unit": metadata["unit"],
                         "z_score": round(float(movement_z[movement_index]), 2),
-                    }
-                )
-        elif group_z.size and np.max(np.abs(group_z)) > 2:
-            deviations.append(
-                _temporal_deviation(
-                    group_z,
-                    aligned[:, indices],
-                    reference[:, indices],
-                    indices,
-                    names,
-                    feature_metadata,
-                )
+                    }))
+            deviations.sort(key=lambda item: abs(item["z_score"]), reverse=True)
+            deviations = deviations[:top_k]
+        else:
+            deviations = _top_temporal_deviations(
+                group_z, aligned[:, indices], reference[:, indices], indices,
+                names, feature_metadata, top_k,
             )
         result["components"][group] = {
             "score": round(float(group_score), 1),

@@ -1,10 +1,9 @@
 """Prepare training samples and build time-varying error-detection templates."""
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from pathlib import Path
 
 import numpy as np
-
 from ai.gesturesign_features import landmarks as lm
 from ai.gesturesign_features.resample import interpolate
 from ai.gesturesign_features.sequence_preprocess import preprocess_sequence
@@ -23,6 +22,10 @@ from errors.error_detection_dynamic import (
 )
 from errors.movement import N_MOVEMENT_FEATURES, get_movement_features
 from features import feature_extraction as fe
+
+
+class InsufficientHandDataError(ValueError):
+    """Raised when a recording does not contain enough usable hand landmarks."""
 
 
 def _hand_presence(frames, start):
@@ -70,9 +73,7 @@ def extract_dynamic_features(hand_data, pose, *, image_width, image_height):
     return features
 
 
-def extract_dynamic_features_v2(
-    frames, *, image_width, image_height, duration_seconds
-):
+def extract_dynamic_features_v2(frames, *, image_width, image_height, duration_seconds):
     """Return v2 per-frame features for a full [T, 543, 3] landmark sequence."""
     features = fe.extract_hand_features_v2(
         frames,
@@ -113,7 +114,9 @@ def make_feature_sample(
     options["image_height"] = image_height
     prepared = preprocess_sequence(frames, fps, **options)
     if prepared.status != "ok":
-        raise ValueError("Không phát hiện đủ dữ liệu bàn tay để tạo sample")
+        raise InsufficientHandDataError(
+            f"Insufficient hand landmarks to create a sample (status={prepared.status})"
+        )
 
     if schema_version == SCHEMA_VERSION:
         hand_start = _select_signing_hand(prepared.frames, image_width, image_height)
@@ -305,9 +308,7 @@ def build_dynamic_templates(
 
         movements = np.stack([sample["movement"] for sample in label_samples])
         movement_means.append(movements.mean(axis=0))
-        movement_stds.append(
-            np.maximum(movements.std(axis=0), MOVEMENT_GLOBAL_STD_MIN)
-        )
+        movement_stds.append(np.maximum(movements.std(axis=0), MOVEMENT_GLOBAL_STD_MIN))
         signer_ids = {sample["signer_id"] for sample in label_samples}
         signer_counts.append(len(signer_ids - {""}))
         sample_counts.append(len(label_samples))
@@ -372,3 +373,79 @@ def save_templates(path, templates):
                 np.zeros(len(templates["labels"]), dtype=np.int64),
             ),
         )
+
+
+def build_popsign_templates(
+    samples,
+    validation_signers,
+    target_frames=32,
+    *,
+    schema_version=SCHEMA_VERSION,
+    seed=42,
+):
+    """Build templates with a signer-disjoint split for PopSign recordings.
+
+    Select at most 24 training and 6 validation clips per label, cycling
+    through signers before selecting another clip from the same signer.
+    """
+    if isinstance(validation_signers, (str, bytes)):
+        raise ValueError("validation_signers must be an iterable of signer IDs")
+    held_signers = {str(signer).strip() for signer in validation_signers}
+    if not held_signers or "" in held_signers:
+        raise ValueError("validation_signers must contain valid signer IDs")
+    if not isinstance(target_frames, int) or target_frames < 1:
+        raise ValueError("target_frames must be a positive integer")
+    if schema_version not in (SCHEMA_VERSION, SCHEMA_VERSION_V2):
+        raise ValueError(f"Unsupported feature schema version: {schema_version}")
+
+    rng = np.random.default_rng(seed)
+    grouped = defaultdict(lambda: defaultdict(list))
+    for sample_index, sample in enumerate(samples):
+        if not isinstance(sample, dict):
+            raise ValueError(f"sample {sample_index} must be a dictionary")
+        raw_signer = sample.get("signer_id")
+        signer = "" if raw_signer is None else str(raw_signer).strip()
+        if not signer:
+            raise ValueError(f"sample {sample_index} needs a PopSign signer_id")
+        if sample.get("schema_version", schema_version) != schema_version:
+            raise ValueError(f"sample {sample_index} uses a different feature schema")
+        label = sample.get("label")
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError(f"sample {sample_index} needs a valid label")
+        label = label.strip()
+        grouped[label][signer].append({**sample, "label": label, "signer_id": signer})
+
+    if not grouped:
+        raise ValueError("At least one PopSign feature sample is required")
+
+    def select_clips(by_signer, limit):
+        queues = deque()
+        for signer in rng.permutation(sorted(by_signer)):
+            clips = by_signer[signer]
+            queues.append(deque(clips[i] for i in rng.permutation(len(clips))))
+
+        selected = []
+        while queues and len(selected) < limit:
+            clips = queues.popleft()
+            selected.append(clips.popleft())
+            if clips:
+                queues.append(clips)
+        return selected
+
+    training, validation = [], []
+    for label, by_signer in sorted(grouped.items()):
+        train_pool = {
+            s: clips for s, clips in by_signer.items() if s not in held_signers
+        }
+        val_pool = {s: clips for s, clips in by_signer.items() if s in held_signers}
+        if not train_pool or not val_pool:
+            raise ValueError(
+                f"Label {label!r} needs videos from both training and validation signers"
+            )
+        training.extend(select_clips(train_pool, 24))
+        validation.extend(select_clips(val_pool, 6))
+
+    templates = build_dynamic_templates(
+        training, target_frames=target_frames, schema_version=schema_version
+    )
+    return templates, validation

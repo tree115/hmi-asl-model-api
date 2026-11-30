@@ -1,0 +1,132 @@
+{
+  "method": "repetition_medoid_dtw_v1",
+  "segments": [
+    {
+      "array_key": "frames_0000",
+      "video": "dataset\\HELLO\\HELLO_clip1.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 148,
+      "source_frame_count": 148,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0001",
+      "video": "dataset\\HELLO\\HELLO_clip10.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 150,
+      "source_frame_count": 150,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0002",
+      "video": "dataset\\HELLO\\HELLO_clip2.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 142,
+      "source_frame_count": 142,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0003",
+      "video": "dataset\\HELLO\\HELLO_clip3.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 159,
+      "source_frame_count": 159,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0004",
+      "video": "dataset\\HELLO\\HELLO_clip4.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 153,
+      "source_frame_count": 153,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0005",
+      "video": "dataset\\HELLO\\HELLO_clip5.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 151,
+      "source_frame_count": 151,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0006",
+      "video": "dataset\\HELLO\\HELLO_clip6.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 144,
+      "source_frame_count": 144,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0007",
+      "video": "dataset\\HELLO\\HELLO_clip7.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 132,
+      "source_frame_count": 132,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0008",
+      "video": "dataset\\HELLO\\HELLO_clip8.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 148,
+      "source_frame_count": 148,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    },
+    {
+      "array_key": "frames_0009",
+      "video": "dataset\\HELLO\\HELLO_clip9.avi",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 146,
+      "source_frame_count": 146,
+      "fps": 30.0,
+      "image_width": 640.0,
+      "image_height": 480.0,
+      "signing_hand": "right"
+    }
+  ],
+  "segmentation": {
+    "stationary_speed_threshold": 0.15,
+    "minimum_stationary_seconds": 0.2,
+    "minimum_repetition_seconds": 0.5,
+    "padding_frames": 3,
+    "speed_smoothing_window": 5
+  }
+}
