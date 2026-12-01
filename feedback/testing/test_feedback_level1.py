@@ -117,7 +117,7 @@ class Level1MessageTests(unittest.TestCase):
     def test_movement_not_applicable_in_v1(self):
         self.assertIsNone(generate_feedback("M", 1, None, version="V1"))
         fb = generate_feedback("M", 1, None, version="V2")
-        self.assertEqual(fb["message"], "Bạn đang di chuyển bàn tay chưa đúng cách.")
+        self.assertEqual(fb["message"], "Gần được rồi! Tay bạn di chuyển chưa đúng.")
 
     def test_invalid_inputs_raise(self):
         with self.assertRaises(ValueError):
@@ -396,7 +396,8 @@ class Orientation3DRuleTests(unittest.TestCase):
         self.assertEqual(fb["hint_source"], "deviation")
         same = self.angle(have="lòng bàn tay úp xuống")
         hint = generate_feedback("O", 1, {"score": 40.0, "deviations": [], "angle_3d": same})["hint"]
-        self.assertIn("lệch khoảng 70°", hint)
+        self.assertEqual(hint, "Hãy xoay cổ tay thêm một chút để lòng bàn tay úp xuống rõ hơn.")
+        self.assertNotIn("°", hint)  # người học là trẻ em: không nêu số độ
         fingers = self.angle("fingers", "các ngón chỉ sang ngang", "các ngón chỉ lên")
         hint = generate_feedback("O", 1, {"score": 40.0, "deviations": [], "angle_3d": fingers})["hint"]
         self.assertTrue(hint.startswith("Hãy xoay bàn tay để các ngón chỉ sang ngang"))
@@ -418,7 +419,7 @@ class Orientation3DRuleTests(unittest.TestCase):
     def test_similar_sign(self):
         self.assertEqual(
             similar_sign("a", "s", 0.91),
-            {"label": "S", "confidence": 0.91, "message": "Tay bạn đang giống chữ S hơn chữ A."},
+            {"label": "S", "confidence": 0.91, "message": "Hình như bạn đang làm chữ S, chưa phải chữ A."},
         )
         self.assertIsNone(similar_sign("A", "A", 0.99))
         self.assertIsNone(similar_sign("A", "S", 0.4))

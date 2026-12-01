@@ -45,7 +45,7 @@ Ví dụ: [integration/feedback_example_request.json](integration/feedback_examp
 | `diagnosis_source` | `feature_templates` (so đặc trưng với mẫu chuẩn) hoặc `classifier_only` (J/Z, thiếu mẫu chuẩn: chỉ biết classifier nhận ra chữ khác) |
 | `suppressed_components` | Thành phần mẫu chuẩn cũng thấy lệch nhưng **không** tính là sai (xem quy tắc 3). Chỉ để log, FE không cần hiển thị |
 | `detection` | JSON gốc của error detection, để log/phân tích. `components.orientation.angle_3d`: góc lệch hướng 3D (xem dưới) |
-| `similar_sign` | Classifier nhận ra chữ khác đủ chắc (≥ 0.6): `{label, confidence, message}`. `message` ("Tay bạn đang giống chữ S hơn chữ A.") đã được đặt trước `hint` của feedback đầu tiên |
+| `similar_sign` | Classifier nhận ra chữ khác đủ chắc (≥ 0.6): `{label, confidence, message}`. `message` ("Hình như bạn đang làm chữ S, chưa phải chữ A.") đã được đặt trước `hint` của feedback đầu tiên |
 | `descriptors` | Mô tả dễ đọc 4 thành phần, **không dùng để chấm** (xem "Mô tả 4 thành phần") |
 | `feedback_version` | Ghi kèm khi lưu để phân tích thí nghiệm |
 
@@ -115,8 +115,8 @@ cũ dùng để trích ASL-HG) thì tay phải làm B, lòng bàn tay hướng c
 đổi sang `Right` (cần thử lại để xác nhận). Đặt `AI_TEMPLATE_HANDEDNESS=Left` nếu cần đảo lại. Chưa thử với người
 thuận tay trái.
 
-**"Tay bạn đang giống chữ X".** Khi classifier nhận ra chữ khác (độ tin cậy ≥ 0.6; J/Z: luật quỹ
-đạo đã khớp), câu này được đặt trước gợi ý sửa, ví dụ "Tay bạn đang giống chữ A hơn chữ S. Hãy
+**"Hình như bạn đang làm chữ X".** Khi classifier nhận ra chữ khác (độ tin cậy ≥ 0.6; J/Z: luật quỹ
+đạo đã khớp), câu này được đặt trước gợi ý sửa, ví dụ "Hình như bạn đang làm chữ A, chưa phải chữ S. Hãy
 đưa đầu ngón cái lại gần ngón giữa, ngón áp út và ngón út."
 
 **Lỗi chuyển động J/Z.** Hình tay đã đúng (classifier thấy I/J hoặc D/Z) mà quỹ đạo không khớp:

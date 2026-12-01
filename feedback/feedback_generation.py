@@ -29,27 +29,28 @@ GROUP_TO_COMPONENT = {
 COMPONENT_TO_GROUP = {v: k for k, v in GROUP_TO_COMPONENT.items()}
 
 # ---------- Cấp 1: câu báo thành phần sai ----------
+# Người học là trẻ em: mở đầu khích lệ, câu ngắn, không thuật ngữ.
 LEVEL1_MESSAGES = {
     "V1": {
-        "H": "Hình dạng bàn tay của bạn chưa giống mẫu.",
-        "L": "Bạn đang đặt bàn tay chưa đúng vị trí.",
-        "O": "Lòng bàn tay của bạn đang hướng chưa đúng.",
+        "H": "Gần được rồi! Hình bàn tay chưa giống mẫu.",
+        "L": "Gần được rồi! Tay bạn chưa đúng chỗ.",
+        "O": "Gần được rồi! Lòng bàn tay chưa đúng hướng.",
         # V1 không đánh giá chuyển động.
     },
     "V2": {
-        "H": "Hình dạng bàn tay của bạn chưa giống mẫu.",
-        "L": "Bạn đang đặt bàn tay chưa đúng vị trí.",
-        "O": "Lòng bàn tay của bạn đang hướng chưa đúng.",
-        "M": "Bạn đang di chuyển bàn tay chưa đúng cách.",
+        "H": "Gần được rồi! Hình bàn tay chưa giống mẫu.",
+        "L": "Gần được rồi! Tay bạn chưa đúng chỗ.",
+        "O": "Gần được rồi! Lòng bàn tay chưa đúng hướng.",
+        "M": "Gần được rồi! Tay bạn di chuyển chưa đúng.",
     },
 }
 
 # Gợi ý chung khi không có chi tiết sai lệch nào dùng được.
 GENERIC_HINTS = {
-    "H": "Hãy so sánh các ngón tay của bạn với hình mẫu và tạo lại hình bàn tay.",
-    "L": "Hãy đặt bàn tay ở vị trí giống như trong hình mẫu.",
-    "O": "Hãy xoay cổ tay để lòng bàn tay hướng giống như hình mẫu.",
-    "M": "Hãy xem lại mẫu và di chuyển bàn tay theo đúng hướng như mẫu.",
+    "H": "So từng ngón tay với tay mẫu rồi làm lại nhé.",
+    "L": "Đặt tay vào chỗ giống tay mẫu nhé.",
+    "O": "Xoay cổ tay để lòng bàn tay giống tay mẫu nhé.",
+    "M": "Xem lại mẫu rồi di chuyển tay giống mẫu nhé.",
 }
 
 # Mô tả ngắn cách tạo hình tay cho các chữ cái tĩnh ASL (V1).
@@ -103,6 +104,36 @@ PAIR_HINTS = {
         "hint": "Hãy nắm các ngón sát lại và vắt ngón cái ngang phía trước các ngón.",
         "fingers": ("thumb", "index", "middle", "ring", "pinky"),
     },
+}
+
+# M và N chỉ khác các chữ nắm tay khác (A, E, S, T, và nhau) ở CHỖ ĐẶT NGÓN CÁI. Gom theo số
+# đo ra câu kiểu "tách đầu ngón cái và đầu ngón áp út" đúng hình học nhưng trẻ không biết phải
+# làm gì, nên với mọi chữ hay nhầm sang M/N nói thẳng: giấu ngón cái dưới mấy ngón.
+_M_THUMB = {
+    "hint": "Giấu ngón cái xuống dưới 3 ngón: trỏ, giữa, áp út nhé!",
+    "fingers": ("thumb", "index", "middle", "ring"),
+}
+_N_THUMB = {
+    "hint": "Giấu ngón cái xuống dưới 2 ngón: trỏ và giữa nhé!",
+    "fingers": ("thumb", "index", "middle"),
+}
+PAIR_HINTS.update({(other, "M"): _M_THUMB for other in "ENSAT"})
+PAIR_HINTS.update({(other, "N"): _N_THUMB for other in "MESAT"})
+
+# Cấp 3: các bước cố định, làm theo được từng bước (thay vì ghép câu từ số đo).
+SIGN_STEPS = {
+    "M": (
+        "Nắm tay lại.",
+        "Luồn ngón cái vào dưới ngón trỏ, ngón giữa và ngón áp út.",
+        "Để đầu ngón cái ló ra giữa ngón áp út và ngón út.",
+        "Đưa tay vào giữa khung và giữ yên.",
+    ),
+    "N": (
+        "Nắm tay lại.",
+        "Luồn ngón cái vào dưới ngón trỏ và ngón giữa.",
+        "Để đầu ngón cái ló ra giữa ngón giữa và ngón áp út.",
+        "Đưa tay vào giữa khung và giữ yên.",
+    ),
 }
 
 FINGER_NAMES = {
@@ -410,8 +441,8 @@ def orientation3d_hint(angle):
     verb = "xoay cổ tay" if key == "palm" else "xoay bàn tay"
     if have and have != want:
         return f"Hãy {verb} để {want} (bạn đang để {have})."
-    off = angle["normal_deviation_deg"] if key == "palm" else angle["finger_deviation_deg"]
-    return f"Hãy {verb} thêm một chút để {want} rõ hơn (đang lệch khoảng {round(off)}°)."
+    # Không nêu số độ: người học là trẻ em, số đo không giúp biết phải làm gì.
+    return f"Hãy {verb} thêm một chút để {want} rõ hơn."
 
 
 # Ngưỡng trong ai/motion.py (trajectory_rules_v4) để nhận ra J; đơn vị = bề rộng bàn tay.
@@ -528,6 +559,8 @@ def generate_feedback(component, level, error_info=None, target=None, version="V
 def level3_steps(fb, target):
     """Các bước Cấp 3: câu tạo hình mẫu (H/M) trước, rồi từng việc trong hint."""
     target = (target or "").upper()
+    if target in SIGN_STEPS and fb.get("component") == "H":
+        return list(SIGN_STEPS[target])
     steps = []
     tip = SIGN_HANDSHAPE_TIPS.get(target)
     if tip and fb.get("component") in ("H", "M"):
@@ -711,5 +744,5 @@ def similar_sign(target, predicted, confidence):
     return {
         "label": predicted,
         "confidence": round(float(confidence), 3),
-        "message": f"Tay bạn đang giống chữ {predicted} hơn chữ {target}.",
+        "message": f"Hình như bạn đang làm chữ {predicted}, chưa phải chữ {target}.",
     }

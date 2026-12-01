@@ -182,7 +182,7 @@ class FeedbackApiTests(unittest.TestCase):
         self.assertEqual(body["diagnosis_source"], "feature_templates")
         fb = body["feedbacks"][0]
         self.assertEqual((fb["component"], fb["error_type"], fb["level"]), ("H", "handshape", 1))
-        self.assertEqual(fb["hint"], "Tay bạn đang giống chữ A hơn chữ B. Hãy duỗi ngón trỏ thẳng hơn.")
+        self.assertEqual(fb["hint"], "Hình như bạn đang làm chữ A, chưa phải chữ B. Hãy duỗi ngón trỏ thẳng hơn.")
         self.assertEqual(body["feedback_level"], 1)
         err = body["errors"][0]
         self.assertEqual(err["type"], "handshape")
@@ -257,7 +257,7 @@ class FeedbackApiTests(unittest.TestCase):
     def test_similar_sign_and_descriptors(self):
         body = self.post("B")
         self.assertEqual(body["similar_sign"]["label"], "A")
-        self.assertTrue(body["feedbacks"][0]["hint"].startswith("Tay bạn đang giống chữ A hơn chữ B."))
+        self.assertTrue(body["feedbacks"][0]["hint"].startswith("Hình như bạn đang làm chữ A, chưa phải chữ B."))
         learner = body["descriptors"]["learner"]
         self.assertEqual(len(learner["handshape"]["vector"]), 5)
         self.assertIn("palm", learner["orientation"])

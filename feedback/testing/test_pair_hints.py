@@ -23,9 +23,23 @@ def _info(similar_label, feature="index_pip_angle", delta=-20.0, z=5.0):
 
 class PairHintsTests(unittest.TestCase):
     def test_all_documented_pairs_present(self):
-        self.assertEqual(
-            set(PAIR_HINTS), {("R", "U"), ("T", "S"), ("S", "T"), ("E", "S")}
+        self.assertTrue(
+            {("R", "U"), ("T", "S"), ("S", "T"), ("E", "S")} <= set(PAIR_HINTS)
         )
+
+    def test_m_and_n_confusable_pairs_say_where_the_thumb_goes(self):
+        # M/N chỉ khác các chữ nắm tay khác ở chỗ đặt ngón cái: nói thẳng chỗ đó.
+        for other in "ENSAT":
+            hint, source, fingers = build_hint_details("H", _info(other), "M")
+            self.assertEqual(source, "pair_library", other)
+            self.assertIn("ngón cái", hint)
+            self.assertIn("3 ngón", hint)
+            self.assertEqual(fingers, {"thumb", "index", "middle", "ring"})
+        for other in "MESAT":
+            hint, source, fingers = build_hint_details("H", _info(other), "N")
+            self.assertEqual(source, "pair_library", other)
+            self.assertIn("2 ngón", hint)
+            self.assertEqual(fingers, {"thumb", "index", "middle"})
 
     def test_pair_hint_used_over_aggregation(self):
         # Người học làm R, mục tiêu U -> key (predicted, target) = ("R", "U").

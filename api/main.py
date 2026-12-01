@@ -841,7 +841,32 @@ def _severity(component, info):
 # Ai gọi: FE (phương án B) gọi thay cho /predict/attempt, giữ history theo
 # (người học, ký hiệu, phiên), rồi gửi errors + feedback_level sang BE /attempts.
 # AI Server không lưu trạng thái giữa các request.
-def _feedback_log_record(payload: FeedbackRequest, out: FeedbackResponse):
+def _jz_diagnostics(payload: FeedbackRequest, recog):
+    """J/Z: đủ dữ liệu để biết lượt bị loại ở bước nào và chạy lại offline.
+
+    motion_details = lý do của luật quỹ đạo (hình tay qua cổng chưa, quỹ đạo khớp chưa);
+    frame_timing = khoảng cách giữa các khung (AI yêu cầu <= 250 ms, >= 15 khung);
+    frames = khung gốc (chưa lật) kèm thời điểm, để phát lại qua /feedback."""
+    ts = [f.timestamp_ms for f in payload.frames]
+    gaps = [b - a for a, b in zip(ts, ts[1:])]
+    return {
+        "motion_details": getattr(recog, "motion_details", None),
+        "frame_timing": {
+            "n_frames": len(ts),
+            "span_ms": (ts[-1] - ts[0]) if ts else 0,
+            "max_gap_ms": max(gaps) if gaps else None,
+            "n_gaps_over_250ms": sum(g > 250 for g in gaps),
+            "n_frames_without_hand": sum(f.landmarks is None for f in payload.frames),
+        },
+        "frames": [
+            {"t": f.timestamp_ms, "h": f.handedness, "lm": f.landmarks}
+            for f in payload.frames
+        ],
+        "image_size": [payload.image_width, payload.image_height],
+    }
+
+
+def _feedback_log_record(payload: FeedbackRequest, out: FeedbackResponse, recog=None):
     """Một dòng JSONL (AI_FEEDBACK_LOG): landmark + kết quả để phân tích offline.
 
     landmark đã về cùng chiều tay với mẫu chuẩn (tay trái được lật x); detection
@@ -891,6 +916,11 @@ def _feedback_log_record(payload: FeedbackRequest, out: FeedbackResponse):
         "errors": [e.model_dump() for e in out.errors],
         "history": out.history,
         "detection_trimmed": detection_trimmed,
+        **(
+            {"jz": _jz_diagnostics(payload, recog)}
+            if recog is not None and out.target_label in {"J", "Z"}
+            else {}
+        ),
     }
 
 
@@ -937,7 +967,7 @@ def feedback(payload: FeedbackRequest):
             errors=[], needs_review=[], history=history,
             history_summary=summarize_history(history),
         )
-        log_feedback(_feedback_log_record(payload, out))
+        log_feedback(_feedback_log_record(payload, out, recog))
         return out
 
     dynamic = target in {"J", "Z"}
@@ -1028,7 +1058,7 @@ def feedback(payload: FeedbackRequest):
     attach_level2_3(out["feedbacks"], target, reference_skeletons())
     infos = error_infos_from_detection(detection) if source == "feature_templates" else {}
     if looks_like and out["feedbacks"]:
-        # Đặt "Tay bạn đang giống chữ X." trước cách sửa của feedback ưu tiên.
+        # Đặt "Hình như bạn đang làm chữ X…" trước cách sửa của feedback ưu tiên.
         first = out["feedbacks"][0]
         first["hint"] = f"{looks_like['message']} {first['hint']}"
     feedbacks = [
@@ -1062,7 +1092,7 @@ def feedback(payload: FeedbackRequest):
         similar_sign=looks_like,
         descriptors=_descriptors(payload, target, dynamic, angle_3d),
     )
-    log_feedback(_feedback_log_record(payload, out_response))
+    log_feedback(_feedback_log_record(payload, out_response, recog))
     return out_response
 
 

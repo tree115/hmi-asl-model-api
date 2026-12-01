@@ -28,8 +28,8 @@
       "component": "H",
       "error_type": "handshape",
       "level": 1,
-      "message": "Hình dạng bàn tay của bạn chưa giống mẫu.",
-      "hint": "Tay bạn đang giống chữ A hơn chữ D. Hãy duỗi thẳng ngón trỏ.",
+      "message": "Gần được rồi! Hình bàn tay chưa giống mẫu.",
+      "hint": "Hình như bạn đang làm chữ A, chưa phải chữ D. Hãy duỗi thẳng ngón trỏ.",
       "hint_source": "deviation",
       "details": {
         "feature": "index_pip_inner_angle",
@@ -55,7 +55,7 @@
     {
       "type": "handshape",
       "severity": "high",
-      "details": "L1: Hình dạng bàn tay của bạn chưa giống mẫu. Tay bạn đang giống chữ A hơn chữ D. Hãy duỗi thẳng ngón trỏ."
+      "details": "L1: Gần được rồi! Hình bàn tay chưa giống mẫu. Hình như bạn đang làm chữ A, chưa phải chữ D. Hãy duỗi thẳng ngón trỏ."
     }
   ],
   "needs_review": [],
@@ -466,7 +466,7 @@
   "similar_sign": {
     "label": "A",
     "confidence": 0.998,
-    "message": "Tay bạn đang giống chữ A hơn chữ D."
+    "message": "Hình như bạn đang làm chữ A, chưa phải chữ D."
   },
   "descriptors": {
     "learner": {

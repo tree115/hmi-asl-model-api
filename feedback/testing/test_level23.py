@@ -52,6 +52,18 @@ class AttachLevel23Tests(unittest.TestCase):
         attach_level2_3([fb], "J", None)
         self.assertIsNone(fb["visual"])
 
+    def test_level3_m_and_n_use_fixed_followable_steps(self):
+        # M/N: các bước cố định làm theo được, không ghép câu hình học từ số đo.
+        for target, n_fingers in (("M", "ngón áp út"), ("N", "ngón giữa")):
+            fb = generate_feedback("H", 3, _info(), target=target)
+            attach_level2_3([fb], target, {})
+            self.assertEqual(len(fb["steps"]), 4, target)
+            self.assertEqual(fb["steps"][0], "Nắm tay lại.")
+            self.assertIn("dưới", fb["steps"][1])
+            self.assertIn(n_fingers, fb["steps"][2])
+            self.assertIn("giữ yên", fb["steps"][3])
+            self.assertEqual(len(set(fb["steps"])), 4)  # không bước nào lặp
+
     def test_level3_steps_start_from_tip_then_corrections(self):
         fb = generate_feedback("H", 3, _info(), target="B")
         attach_level2_3([fb], "B", {})
