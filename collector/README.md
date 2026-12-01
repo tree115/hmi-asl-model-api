@@ -10,13 +10,15 @@ Người tham gia chỉ nhìn hình và làm theo. Trang tự chụp và tự g�
 
 ## Người tham gia làm gì
 
-1. Mở link, tick đồng ý, bấm **Bắt đầu**, cho phép camera.
-2. Mỗi chữ: nhìn hình bên trái, làm theo, giữ yên khoảng 2 giây. Trang tự chụp (có tiếng "tách"),
-   rồi nhắc đổi góc tay. 5 lần mỗi chữ, 24 chữ tĩnh.
-3. Hai chữ cuối J, Z có chuyển động: trang hiện video bài học của BE (Cloudinary, cùng link trong
-   `hci_backend/app/seed.py`). Thấy tay trong khung thì đếm 3-2-1, rồi quay 2,2 giây (khoảng 27 khung)
-   trong lúc người dùng vẽ chữ. Mẫu mất tay ở bất kỳ khung nào bị loại, vì model J/Z cần đủ mọi khung.
-   Cả buổi khoảng 10–12 phút.
+1. Mở link, tick đồng ý, bấm **Bắt đầu**, cho phép camera. Không phải điền gì.
+2. 26 chữ hiện theo **thứ tự ngẫu nhiên riêng cho mỗi người** (bản 2.x đi A→Z nên người bỏ dở làm các
+   chữ R–Z thiếu mẫu). Chữ tĩnh: nhìn hình, làm theo, giữ yên khoảng 2 giây. Trang tự chụp (có tiếng
+   "tách"), rồi nhắc đổi góc tay. 5 lần mỗi chữ.
+3. J, Z có chuyển động: trang hiện video bài học của BE (Cloudinary, cùng link trong
+   `hci_backend/app/seed.py`). Thấy tay trong khung thì đếm 3-2-1, rồi **quay theo chuyển động**: bắt đầu
+   khi đầu ngón (út cho J, trỏ cho Z) dịch quá 0,25 cỡ bàn tay, giữ thêm 6 khung (~480 ms) trước đó;
+   dừng khi đầu ngón gần như đứng yên ~400 ms (sau ít nhất 1,2 giây), tối đa 4 giây. Xong thì nét vừa
+   vẽ hiện lại trên khung camera. Cả buổi khoảng 10–12 phút.
 4. Chữ nào khó thì bấm **bỏ qua**. Xong thì dữ liệu tự gửi. Nếu gửi lỗi, trang hiện nút tải file để
    gửi tay qua Messenger/Zalo.
 
@@ -32,6 +34,13 @@ một lần, nên dữ liệu đã thu không bị mất.
 | Một lần chụp | 1,5 giây, một khung mỗi 80 ms (khoảng 16–19 khung), như FE gửi `/predict/attempt` |
 | Mất tay > 20% thời gian chụp | Bỏ lần chụp đó, chụp lại |
 | Sau mỗi lần chụp | Chờ người dùng đổi tư thế (hoặc tối đa 3 giây) để các mẫu không giống hệt nhau |
+| J/Z: chưa thấy vẽ sau 6 giây | Nhắc vẽ to, rõ hơn, quay lại |
+| J/Z: mất tay ở bất kỳ khung nào, đổi tay, hoặc không nhận ra tay trái/phải | Bỏ, quay lại (model J/Z cần đủ mọi khung) |
+| J/Z: cả nét vẽ ngắn hơn 1 cỡ bàn tay | Bỏ, nhắc vẽ to hơn |
+
+Các ngưỡng J/Z đã chạy thử bằng cách phát lại 60 mẫu J/Z thật của bản 2.x qua đúng hàm quay: nhận 51,
+bỏ 9 (đều là mẫu gần như không có nét vẽ). Mọi mẫu nhận đều qua kiểm tra đầu vào của `/predict/attempt`.
+Camera thật chưa thử với bản 3.0.
 
 Trang **không kiểm tra người tham gia làm đúng chữ hay chưa** (đó là việc của model khi đánh giá).
 Khi phân tích, mẫu bị model nhận sai có thể do model sai hoặc do người làm sai. Nên xem lại các
@@ -47,8 +56,22 @@ Google Apps Script ([apps-script/Code.gs](apps-script/Code.gs)) lưu mỗi ngư�
 ## Định dạng file
 
 Giống bản 1 (`schema: "signora-collector-v1"`), thêm `finished`, `skipped` (các chữ bị bỏ qua) và
-`part`. Mã người tham gia do trang tự sinh ngẫu nhiên (ví dụ `SNKAHHX`), không có tên hay thông tin
-cá nhân. Mỗi mẫu đủ trường để gửi thẳng tới `/api/v1/ai/predict/attempt`.
+`part`. `participant` là **mã phiên** do trang tự sinh ngẫu nhiên (ví dụ `SNKAHHX`), dùng làm tên
+file nên hai phiên không bao giờ ghi đè nhau. Không có tên hay thông tin cá nhân. Mỗi mẫu đủ trường để
+gửi thẳng tới `/api/v1/ai/predict/attempt`.
+
+Từ bản 3.0 (`tool_version: "3.0"`) thêm:
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `participant_code` | Mã người tham gia trang **tự sinh một lần cho mỗi trình duyệt** (ví dụ `PK3M9XA`) và giữ trong localStorage, kể cả khi làm lại từ đầu. `scripts/collector_data.py` gộp các phiên cùng mã thành một người |
+| `info` | `device` (`touch`/`desktop`, đoán từ loại con trỏ, không lưu User-Agent) |
+| `letter_order` | Thứ tự 26 chữ người này được giao |
+| Mẫu J/Z: `capture`, `preroll_ms`, `tip_path` | `"motion_triggered_v1"`, số ms giữ lại trước lúc bắt đầu vẽ, tổng quãng đường đầu ngón (theo cỡ bàn tay) |
+
+Giới hạn của mã tự sinh: một người làm trên hai trình duyệt/thiết bị sẽ ra hai mã, và hai người dùng
+chung một trình duyệt sẽ ra cùng một mã. Khi tổ chức buổi thu, nên cho mỗi người dùng máy hoặc điện
+thoại của chính họ.
 
 ## Xử lý dữ liệu
 

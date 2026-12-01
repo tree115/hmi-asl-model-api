@@ -36,12 +36,17 @@ def load_collector_files(paths):
             raise ValueError(f"{f}: không phải file collector ({data.get('schema')!r})")
         if data.get("mirrored") is not False:
             raise ValueError(f"{f}: landmark phải là khung gốc (mirrored: false)")
-        participant = str(data["participant"]).upper()
+        session = str(data["participant"]).upper()
+        # Từ bản 3.0: participant_code là mã trang tự sinh một lần cho mỗi trình duyệt, nên nhiều phiên
+        # (file) trên cùng trình duyệt gộp lại theo mã này. Không có mã thì mỗi phiên là một người.
+        participant = str(data.get("participant_code") or session).upper()
+        info = data.get("info") or {}
         for s in data["samples"]:
             if s["id"] in seen:
                 continue
             seen.add(s["id"])
-            samples.append({**s, "participant": participant, "source_file": f.name})
+            samples.append({**s, "participant": participant, "session": session, "info": info,
+                            "source_file": f.name})
     return samples
 
 
@@ -111,6 +116,10 @@ def _print_counts(samples):
     )
     print("\nKích thước camera:", dict(sizes))
     print("Tay (theo khung):", dict(hands))
+    people = {}
+    for s in samples:
+        people.setdefault(s["participant"], s.get("info") or {})
+    print("Người theo thiết bị:", dict(Counter(str(i.get("device", "?")) for i in people.values())))
 
 
 def _print_accuracy(results):

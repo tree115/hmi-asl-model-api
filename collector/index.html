@@ -106,8 +106,9 @@
     <ol class="steps">
       <li><span class="n">1</span><span>Trang hiện hình một chữ cái. Bạn giơ tay trước camera, làm giống hình.</span></li>
       <li><span class="n">2</span><span>Giữ yên một chút, trang <b>tự chụp</b>. Mỗi chữ chụp 5 lần, mỗi lần đổi góc tay một chút.</span></li>
-      <li><span class="n">3</span><span>Hai chữ cuối (J, Z) là chữ có chuyển động: xem video, đợi đếm ngược rồi vẽ chữ bằng ngón tay.</span></li>
-      <li><span class="n">4</span><span>Xong 26 chữ, dữ liệu <b>tự gửi</b> cho nhóm. Bạn không cần làm gì thêm.</span></li>
+      <li><span class="n">3</span><span>Hai chữ J, Z có chuyển động: xem video, đợi đếm ngược rồi vẽ chữ bằng ngón tay.
+        Trang tự bắt đầu quay khi bạn bắt đầu vẽ và tự dừng khi bạn dừng tay.</span></li>
+      <li><span class="n">4</span><span>Các chữ hiện theo thứ tự ngẫu nhiên. Xong 26 chữ, dữ liệu <b>tự gửi</b> cho nhóm.</span></li>
     </ol>
     <p class="small muted">🔒 Trang không lưu hình ảnh hay video. Chỉ lưu vị trí 21 điểm trên bàn tay (như hình
       khung xương bạn sẽ thấy), không kèm tên hay thông tin cá nhân.</p>
@@ -185,11 +186,12 @@ const SUBMIT_URL = "https://script.google.com/macros/s/AKfycbxlIUWYslRdwhvxCgjp7
 // Cùng phiên bản và model với FE (hmi-asl-app/src/lib/vision.ts).
 const WASM_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
-const TOOL_VERSION = "2.1";
-const STORE_KEY = "signora_collector_v2";
+const TOOL_VERSION = "3.0";
+const STORE_KEY = "signora_collector_v3";
 
-// 24 chữ tĩnh trước, 2 chữ động (J, Z) để cuối vì khó hơn.
-const LETTERS = [..."ABCDEFGHIKLMNOPQRSTUVWXY", "J", "Z"];
+// 26 chữ. Mỗi người một thứ tự ngẫu nhiên (S.order), để người bỏ dở không làm các chữ cuối bảng
+// luôn thiếu mẫu (bản 2.x đi A→Z nên R–Z ít người hơn hẳn A–D).
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 const DYNAMIC = new Set(["J", "Z"]);
 // Video hướng dẫn: cùng video bài học trong BE (hci_backend/app/seed.py, MEDIA_BY_LABEL).
 // Q chưa có: seed đang trỏ nhầm sang video P, nên Q chỉ hiện ảnh cho tới khi BE sửa link.
@@ -203,8 +205,19 @@ const VIDEOS = {
   V: "v1794759609/V.mp4", W: "v1794759609/W.mp4", X: "v1794759607/X.mp4", Y: "v1794759606/Y.mp4",
   Z: "v1794759606/Z.mp4",
 };
-const DYN_RECORD_MS = 2200;     // một lần vẽ J/Z (khoảng 27 khung, /predict/attempt cần >= 15 khung)
+// J/Z: quay theo chuyển động thay vì cửa sổ cố định 2,2 giây (bản 2.x hay hụt đầu chữ hoặc quay cả lúc
+// đưa tay về). Bắt đầu khi đầu ngón dịch rõ, giữ thêm vài khung trước đó, dừng khi đầu ngón đứng yên.
 const DYN_COUNT_MS = 700;       // mỗi nhịp đếm ngược 3-2-1
+const DYN_TIP = { J: 20, Z: 8 };// đầu ngón út (J), đầu ngón trỏ (Z), giống ai/motion.py
+const DYN_PREROLL = 6;          // giữ 6 khung (~480 ms) trước lúc bắt đầu vẽ, để không hụt nét đầu
+const DYN_START = 0.25;         // đầu ngón dịch > 0,25 cỡ bàn tay so với lúc chờ thì coi là bắt đầu vẽ
+const DYN_WAIT_MS = 6000;       // chờ tối đa bấy lâu cho người dùng bắt đầu vẽ
+const DYN_MIN_MS = 1200;        // quay ít nhất (>= 15 khung cho /predict/attempt)
+const DYN_MAX_MS = 4000;        // quay nhiều nhất
+const DYN_STOP_FRAMES = 5;      // 5 khung (~400 ms) liền...
+const DYN_STOP = 0.12;          // ...đầu ngón đi tổng cộng dưới 0,12 cỡ bàn tay thì coi là vẽ xong
+const DYN_MIN_PATH = 1.0;       // cả nét vẽ phải dài ít nhất 1 cỡ bàn tay, không thì bắt vẽ lại
+const TRAIL_MS = 1600;          // vẽ lại nét vừa quay lên khung camera trong bấy lâu
 const PER_LETTER = 5;
 const SEND_EVERY = 4;           // gửi dần sau mỗi 4 chữ, để bỏ dở giữa chừng vẫn không mất dữ liệu
 const HOLD_MS = 600;            // giữ yên bao lâu thì bắt đầu chụp
@@ -252,7 +265,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
 // ===== Trạng thái, lưu trong trình duyệt để lỡ tắt trang vẫn làm tiếp được =====
-let S = { pid: null, samples: [], skipped: [], index: 0, sentCount: 0, finished: false };
+// pid: mã phiên do trang sinh (tên file trên Drive, nên không bao giờ ghi đè phiên khác).
+// code: mã người tham gia (personCode bên dưới), để biết các phiên nào là cùng một người.
+const EMPTY = () => ({ pid: null, code: "", info: null, order: null, samples: [], skipped: [], index: 0, sentCount: 0, finished: false });
+let S = EMPTY();
 function load() {
   try { const raw = localStorage.getItem(STORE_KEY); if (raw) S = { ...S, ...JSON.parse(raw) }; } catch {}
 }
@@ -262,7 +278,26 @@ function newPid() {
   const rnd = crypto.getRandomValues(new Uint8Array(6));
   return "S" + Array.from(rnd, (b) => abc[b % abc.length]).join("");
 }
+function shuffled(list) {   // Fisher–Yates với số ngẫu nhiên của trình duyệt
+  const a = [...list], r = crypto.getRandomValues(new Uint32Array(a.length));
+  for (let i = a.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const current = () => S.order?.[S.index];
 const countOf = (l) => S.samples.filter((s) => s.letter === l).length;
+
+// Mã người tham gia: trang tự sinh một lần cho mỗi trình duyệt và giữ mãi (khoá riêng, không bị xoá khi
+// làm lại hay khi xong), để các phiên làm trên cùng trình duyệt được gộp thành một người khi phân tích.
+const PERSON_KEY = "signora_person_code";
+function personCode() {
+  try {
+    let code = localStorage.getItem(PERSON_KEY);
+    if (!code) { code = "P" + newPid().slice(1); localStorage.setItem(PERSON_KEY, code); }
+    return code;
+  } catch { return null; }
+}
+// Chỉ phân loại thô, không lưu chuỗi User-Agent.
+const readInfo = () => ({ device: matchMedia("(pointer: coarse)").matches ? "touch" : "desktop" });
 
 // ===== Màn giới thiệu =====
 load();
@@ -272,11 +307,12 @@ if (S.samples.length && !S.finished) {
 }
 $("consent").addEventListener("change", (e) => { $("btnStart").disabled = !e.target.checked; });
 $("btnFresh").addEventListener("click", () => {
-  S = { pid: null, samples: [], skipped: [], index: 0, sentCount: 0, finished: false }; save();
+  S = EMPTY(); save();
   $("resumeBox").classList.add("hidden");
 });
 $("btnStart").addEventListener("click", async () => {
-  if (!S.pid || S.finished) S = { pid: newPid(), samples: [], skipped: [], index: 0, sentCount: 0, finished: false };
+  if (!S.pid || S.finished || !S.order) S = { ...EMPTY(), pid: newPid(), order: shuffled(LETTERS) };
+  S.code = personCode(); S.info = readInfo();
   save();
   unlockAudio();
   $("btnStart").disabled = true;
@@ -338,6 +374,7 @@ function frameLoop() {
       } catch {}
     }
     if (latest?.landmarks) drawHand(latest.landmarks);
+    drawTrail();
   }
   requestAnimationFrame(frameLoop);
 }
@@ -391,7 +428,7 @@ async function runCapture() {
 
   while (alive()) {
     if (S.index >= LETTERS.length) { finish(); return; }
-    const letter = LETTERS[S.index];
+    const letter = current();
     if (countOf(letter) >= PER_LETTER) { nextLetter(); continue; }
     if (DYNAMIC.has(letter)) { await dynamicStep(letter, alive); lastPose = null; continue; }
 
@@ -442,7 +479,7 @@ async function runCapture() {
   }
 }
 
-// Chữ động (J, Z): không chờ giữ yên. Thấy tay trong khung thì đếm 3-2-1, rồi quay 2,2 giây trong lúc vẽ.
+// Chữ động (J, Z): không chờ giữ yên. Thấy tay trong khung thì đếm 3-2-1, rồi quay theo chuyển động.
 async function dynamicStep(letter, alive) {
   const lms = latest?.landmarks;
   if (!lms || performance.now() - latest.t > 500) { setStatus("Giơ tay trước camera, làm chữ " + (letter === "J" ? "I" : "D") + " để bắt đầu", ""); setRing(null); await sleep(100); return; }
@@ -455,15 +492,12 @@ async function dynamicStep(letter, alive) {
     if (!alive()) return;
     if (!latest?.landmarks) { setStatus("Không thấy tay, làm lại nhé", "warn"); await sleep(900); return; }
   }
-  setStatus(`Vẽ chữ ${letter} ngay!`, "go");
-  // Model J/Z cần thấy tay ở mọi khung và cùng một tay, nên mẫu thiếu khung bị loại.
-  const sample = await recordSample(letter, alive, { duration: DYN_RECORD_MS, offset: 0, minRatio: 1 });
+  const got = await recordMotion(letter, alive);
   if (!alive()) return;
   setRing(null);
-  if (!sample || new Set(sample.frames.map((f) => f.handedness)).size !== 1) {
-    setStatus("Tay ra khỏi khung khi vẽ. Vẽ gọn trong khung rồi thử lại nhé", "warn");
-    await sleep(1500); return;
-  }
+  if (got.error) { setStatus(got.error, "warn"); await sleep(1600); return; }
+  const sample = got.sample;
+  showTrail(sample, DYN_TIP[letter]);
   S.samples.push(sample); save();
   shutter(); renderLetter();
   if (countOf(letter) >= PER_LETTER) {
@@ -473,27 +507,104 @@ async function dynamicStep(letter, alive) {
   await sleep(1800);
 }
 
-async function recordSample(letter, alive, opt = {}) {
-  const duration = opt.duration ?? RECORD_MS, offset = opt.offset ?? HOLD_MS, minRatio = opt.minRatio ?? MIN_HAND_RATIO;
-  const frames = [], t0 = performance.now();
-  while (performance.now() - t0 < duration) {
-    if (!alive()) return null;
-    const el = performance.now() - t0, cur = latest;
-    frames.push({
-      handedness: cur?.handedness ?? null,
-      timestamp_ms: Math.round(el),
-      landmarks: cur?.landmarks ? cur.landmarks.map((l) => [round(l.x), round(l.y), round(l.z)]) : null,
-    });
-    setRing((offset + el) / (offset + duration));
+// Quay J/Z theo chuyển động. Trả { sample } hoặc { error: lời nhắc cho người dùng }.
+// Model J/Z (ai/motion.py) cần thấy tay ở mọi khung, cùng một tay, có nhãn tay, không hở quá 250 ms.
+async function recordMotion(letter, alive) {
+  const tip = DYN_TIP[letter];
+  const grab = () => {
+    const cur = latest;
+    return { t: performance.now(), handedness: cur?.handedness ?? null, lms: cur?.landmarks ?? null };
+  };
+  const dist = (a, b) => Math.hypot(a[tip].x - b[tip].x, a[tip].y - b[tip].y) / handScale(b);
+
+  // 1. Chờ người dùng bắt đầu vẽ, giữ vài khung gần nhất làm phần mở đầu.
+  setStatus(`Vẽ chữ ${letter} đi! Trang tự quay khi bạn bắt đầu`, "go");
+  let pre = [], anchor = null; const tWait = performance.now();
+  for (;;) {
+    if (!alive()) return {};
+    if (performance.now() - tWait > DYN_WAIT_MS) return { error: "Chưa thấy bạn vẽ. Làm lại nhé, vẽ to và rõ hơn" };
+    const f = grab();
+    if (!f.lms) { pre = []; anchor = null; await sleep(FRAME_STEP_MS); continue; }
+    pre.push(f); if (pre.length > DYN_PREROLL + 1) pre.shift();
+    if (!anchor) anchor = f.lms;
+    if (dist(f.lms, anchor) > DYN_START) break;
     await sleep(FRAME_STEP_MS);
   }
-  const ratio = frames.filter((f) => f.landmarks).length / frames.length;
-  if (ratio < minRatio) return null;
+
+  // 2. Quay cho tới khi đầu ngón đứng yên (sau ít nhất DYN_MIN_MS) hoặc hết DYN_MAX_MS.
+  const frames = [...pre], t0 = frames[0].t, tStart = pre[pre.length - 1].t;
+  setStatus(`Đang quay… vẽ xong thì dừng tay`, "go");
+  for (;;) {
+    await sleep(FRAME_STEP_MS);
+    if (!alive()) return {};
+    const f = grab();
+    if (!f.lms) return { error: "Tay ra khỏi khung khi vẽ. Vẽ gọn trong khung rồi thử lại nhé" };
+    frames.push(f);
+    const el = f.t - t0;
+    setRing(el / DYN_MAX_MS);
+    if (el >= DYN_MAX_MS) break;
+    if (el >= DYN_MIN_MS && frames.length > DYN_STOP_FRAMES) {
+      let d = 0;
+      for (let i = frames.length - DYN_STOP_FRAMES; i < frames.length; i++) d += dist(frames[i].lms, frames[i - 1].lms);
+      if (d < DYN_STOP) break;
+    }
+  }
+
+  // 3. Kiểm tra trước khi nhận mẫu.
+  const hands = new Set(frames.map((f) => f.handedness));
+  if (hands.size !== 1 || hands.has(null)) return { error: "Trang không nhận rõ tay khi vẽ. Thử lại nhé" };
+  let path = 0;
+  for (let i = 1; i < frames.length; i++) path += dist(frames[i].lms, frames[i - 1].lms);
+  if (path < DYN_MIN_PATH) return { error: "Nét vẽ ngắn quá. Vẽ chữ to hơn nhé" };
+  const sample = buildSample(letter, frames.map((f) => ({
+    handedness: f.handedness, timestamp_ms: Math.round(f.t - t0), landmarks: packLandmarks(f.lms),
+  })), 1);
+  sample.capture = "motion_triggered_v1";
+  sample.preroll_ms = Math.round(tStart - t0);
+  sample.tip_path = Math.round(path * 100) / 100;
+  return { sample };
+}
+
+// Vẽ lại nét đầu ngón vừa quay lên khung camera, để người dùng thấy mình đã vẽ gì.
+let trail = null;
+function showTrail(sample, tip) {
+  trail = { points: sample.frames.map((f) => f.landmarks[tip]), until: performance.now() + TRAIL_MS };
+}
+function drawTrail() {
+  if (!trail || performance.now() > trail.until) { trail = null; return; }
+  const w = canvas.width, h = canvas.height;
+  ctx.lineWidth = Math.max(5, w / 120); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255,214,10,.95)";
+  ctx.beginPath();
+  trail.points.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, (1 - x) * w, y * h));
+  ctx.stroke();
+}
+
+const packLandmarks = (lms) => lms.map((l) => [round(l.x), round(l.y), round(l.z)]);
+function buildSample(letter, frames, ratio) {
   return {
     id: `${S.pid}-${letter}-${Date.now()}`, letter, captured_at: new Date().toISOString(),
     image_width: video.videoWidth, image_height: video.videoHeight,
     duration_ms: frames[frames.length - 1].timestamp_ms, hand_ratio: Math.round(ratio * 100) / 100, frames,
   };
+}
+
+// Chụp chữ tĩnh: RECORD_MS sau khi người dùng đã giữ yên tay HOLD_MS.
+async function recordSample(letter, alive) {
+  const frames = [], t0 = performance.now();
+  while (performance.now() - t0 < RECORD_MS) {
+    if (!alive()) return null;
+    const el = performance.now() - t0, cur = latest;
+    frames.push({
+      handedness: cur?.handedness ?? null,
+      timestamp_ms: Math.round(el),
+      landmarks: cur?.landmarks ? packLandmarks(cur.landmarks) : null,
+    });
+    setRing((HOLD_MS + el) / (HOLD_MS + RECORD_MS));
+    await sleep(FRAME_STEP_MS);
+  }
+  const ratio = frames.filter((f) => f.landmarks).length / frames.length;
+  return ratio < MIN_HAND_RATIO ? null : buildSample(letter, frames, ratio);
 }
 
 function nextLetter() {
@@ -504,7 +615,7 @@ function nextLetter() {
 }
 
 function showLetter() {
-  const l = LETTERS[S.index];
+  const l = current();
   if (!l) return;
   // Có video: video to ở giữa, ảnh tư thế cuối thu nhỏ ở góc (J, Z không có ảnh). Không có video: ảnh to.
   const vid = $("refVideo"), img = $("refImg");
@@ -522,14 +633,14 @@ function showLetter() {
   renderLetter();
 }
 function renderLetter() {
-  const l = LETTERS[S.index], n = countOf(l);
+  const l = current(), n = countOf(l);
   $("dots").innerHTML = Array.from({ length: PER_LETTER }, (_, i) => `<span class="dot${i < n ? " on" : ""}"></span>`).join("");
   $("stepText").textContent = `Chữ ${Math.min(S.index + 1, LETTERS.length)}/${LETTERS.length}`;
   $("progressBar").style.width = `${((S.index + n / PER_LETTER) / LETTERS.length) * 100}%`;
 }
 
 $("btnSkip").addEventListener("click", () => {
-  const l = LETTERS[S.index];
+  const l = current();
   if (!l) return;
   if (!S.skipped.includes(l)) S.skipped.push(l);
   S.samples = S.samples.filter((s) => s.letter !== l);
@@ -537,7 +648,7 @@ $("btnSkip").addEventListener("click", () => {
   if (landmarker && S.index < LETTERS.length) runCapture();
 });
 $("btnRedo").addEventListener("click", () => {
-  const l = LETTERS[S.index];
+  const l = current();
   if (!l) return;
   S.samples = S.samples.filter((s) => s.letter !== l); save();
   renderLetter();
@@ -562,6 +673,7 @@ function shutter() {
 function payload() {
   return {
     schema: "signora-collector-v1", tool_version: TOOL_VERSION, participant: S.pid, part: 0,
+    participant_code: S.code || null, info: S.info, letter_order: S.order,
     exported_at: new Date().toISOString(), finished: S.finished, skipped: S.skipped,
     mediapipe: { package: "@mediapipe/tasks-vision@1.1.1", model: "hand_landmarker/float16/1", num_hands: 1 },
     coordinate_space: "mediapipe_image_normalized_v1", mirrored: false, samples: S.samples,

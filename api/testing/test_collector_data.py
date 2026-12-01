@@ -56,6 +56,19 @@ class CollectorDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_collector_files([self.dir])
 
+    def test_sessions_grouped_by_participant_code(self):
+        # Bản 3.0: hai phiên (mã phiên khác nhau) cùng mã người tham gia P07 là một người.
+        first = collector_file("SAAAAAA", ["A", "B"])
+        second = collector_file("SBBBBBB", ["J"])
+        for data in (first, second):
+            data.update(tool_version="3.0", participant_code="p07", info={"hand": "right"})
+        self.write("s1.json", first)
+        self.write("s2.json", second)
+        self.write("old.json", collector_file("SCCCCCC", ["A"]))  # bản cũ, không có mã thẻ
+        samples = load_collector_files([self.dir])
+        self.assertEqual(summarize(samples), {"P07": {"A": 1, "B": 1, "J": 1}, "SCCCCCC": {"A": 1}})
+        self.assertEqual({s["session"] for s in samples if s["participant"] == "P07"}, {"SAAAAAA", "SBBBBBB"})
+
     def test_samples_are_valid_attempt_requests(self):
         self.write("p01.json", collector_file("P01", ["A", "B"]))
         samples = load_collector_files([self.dir])
