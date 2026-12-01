@@ -26,7 +26,7 @@ AI không lưu trạng thái; lịch sử do FE giữ và gửi lại mỗi lư�
 
 | Repo / nhánh | Nội dung |
 | --- | --- |
-| `tree115/hmi-asl-model-api` nhánh **`chi/feedback-primary`** | Bản mới nhất `feedback-l1-v5`, **chưa merge vào `main`** (main còn bản cũ `feedback-l1-v2`) |
+| `tree115/hmi-asl-model-api` nhánh **`chi/feedback-primary`** | Bản mới nhất `feedback-l1-v6` (v6: lật bàn tay ≥ 90° tính sai hướng dù classifier đúng chữ), **chưa merge vào `main`** (main còn bản cũ `feedback-l1-v2`) |
 | `chauanh-ui/hmi-asl-app` nhánh `thuong` | FE: màn luyện tập `src/pages/S3Practice.tsx`, overlay `src/lib/vision.ts` |
 | `HoaiiThuongg/hci_backend` `master` | BE (không cần sửa để dùng feedback) |
 
@@ -43,7 +43,7 @@ File chính phía AI:
 | `features/descriptors.py` | Mô tả dễ đọc 4 thành phần (ngón 0/1, hysteresis, chuyển động) |
 | `scripts/multisigner_templates.py` | Tạo lại + đánh giá mẫu chuẩn (`build`, `evaluate`, `orient3d-*`, `render`, `skeleton-build`) |
 | `data/error_templates.npz`, `data/orientation3d_templates.npz` | Mẫu chuẩn đang dùng |
-| `data/reference_skeletons.npz` | Khung xương mẫu 11 người cho `visual` Cấp 2 (tạo lại: `multisigner_templates skeleton-build`) |
+| `data/reference_skeletons.npz` | Khung xương mẫu 11 người cho `visual` Cấp 2/3 (tạo lại: `multisigner_templates skeleton-build`) |
 | `data/features/*.features.npz` | Đặc trưng đã trích của ASL-HG (10 người), danrasband, grassknoted: tạo lại/đánh giá mẫu không cần tải ảnh |
 
 ## 3. Chạy và kiểm tra
@@ -106,7 +106,7 @@ Kèm theo: `computeAdaptiveLevel` của mock (đường không hỗ trợ) về 
 
 | # | Lỗi / thiếu | Hậu quả | Hướng làm |
 | --- | --- | --- | --- |
-| A1 | **Cấp 2/3 chưa có nội dung** (`visual`, `steps` = null) | FE phải tự chế nội dung (gây F4) | **Đã làm**: Cấp 2 trả khung xương mẫu trung vị 11 người (`data/reference_skeletons.npz`, env `AI_SKELETON_DATA`; J/Z không có); Cấp 3 trả `steps` từ `SIGN_HANDSHAPE_TIPS` + hint tách theo câu. FE còn phải bỏ chẩn đoán riêng (F4) |
+| A1 | **Cấp 2/3 chưa có nội dung** (`visual`, `steps` = null) | FE phải tự chế nội dung (gây F4) | **Đã làm**: Cấp 2 và Cấp 3 trả khung xương mẫu trung vị 11 người (`data/reference_skeletons.npz`, env `AI_SKELETON_DATA`; J/Z không có); Cấp 3 trả `steps` từ `SIGN_HANDSHAPE_TIPS` + hint tách theo câu. FE còn phải bỏ chẩn đoán riêng (F4) |
 | A2 | Quy ước tay phải/trái mới thử 1 lần (tay phải); **chưa thử tay trái** | Người thuận tay trái có thể bị báo sai hướng | Thử B, L, Y bằng tay trái; nếu sai: `AI_TEMPLATE_HANDEDNESS` |
 | A3 | Câu nhắc chưa ổn định với vài cặp: R→U, T→S, S→T, E→S (cặp chỉ có 1 đặc trưng phân biệt) | Câu thay đổi giữa các lượt | **Đã làm**: câu cố định trong `PAIR_HINTS` (`feedback/feedback_generation.py`), `hint_source = pair_library`, vẫn tô ngón liên quan |
 | A4 | Ngưỡng J/Z (`ai/motion.py`) chưa kiểm tra trên người thật | J/Z có thể bị chấm sai | Thử J, Z nhiều lần; xem `recognition.motion_details` |

@@ -10,7 +10,7 @@ Input (do FeedbackManager truyền vào):
 
 Output: dict JSON-serializable để manager gửi lên FE (xem generate_feedback).
 
-Cấp 1 (text + gợi ý sửa ngắn) do generate_feedback sinh; Cấp 2 (khung xương mẫu)
+Cấp 1 (text + gợi ý sửa ngắn) do generate_feedback sinh; Cấp 2/3 (khung xương mẫu)
 và Cấp 3 (các bước) điền bằng attach_level2_3 sau khi manager chọn được cấp.
 
 Không dùng LLM: nội dung sinh theo quy tắc cố định để kết quả tái hiện được và
@@ -545,20 +545,22 @@ def level3_steps(fb, target):
 
 
 def attach_level2_3(feedbacks, target, skeletons=None):
-    """Điền nội dung Cấp 2 (khung xương mẫu) và Cấp 3 (các bước) vào feedbacks.
+    """Điền nội dung Cấp 2/3 (khung xương mẫu) và Cấp 3 (các bước) vào feedbacks.
 
     feedbacks: list dict do evaluate_attempt trả về (sửa tại chỗ); skeletons:
     {chữ: (21,3) khung xương mẫu} của api.main.reference_skeletons — thiếu hoặc
-    chữ không có (J/Z) thì Cấp 2 giữ visual null, FE hiển thị text như Cấp 1."""
+    chữ không có (J/Z) thì visual giữ null, FE hiển thị text như Cấp 1.
+    Cấp 3 cũng có visual: FE dùng làm điểm cuối animation tay mẫu, không phải
+    nhớ lại khung xương từ lượt Cấp 2 trước (và vẫn có khi vào thẳng Cấp 3)."""
     skeleton = (skeletons or {}).get((target or "").upper())
     for fb in feedbacks:
-        if fb.get("level") == 2 and skeleton is not None:
+        if fb.get("level") in (2, 3) and skeleton is not None:
             fb["visual"] = {
                 "type": "reference_skeleton",
                 "unit": "palm_length",
                 "landmarks": [[float(v) for v in p] for p in skeleton],
             }
-        elif fb.get("level") == 3:
+        if fb.get("level") == 3:
             fb["steps"] = level3_steps(fb, target)
     return feedbacks
 
@@ -612,6 +614,20 @@ ORIENTATION_FIRST_STRENGTH = 4.0
 # Chọn bằng leave-one-signer-out trên ASL-HG: chỉ đúng lỗi hướng 71% -> 99.9%, hình dạng
 # 97.6% -> 97.7% (excess 1.0: hình dạng tụt còn 89%; 1.5..2.0 gần như như nhau).
 ORIENTATION_FIRST_EXCESS = 2.0
+
+
+# Classifier gần như không phân biệt lòng/mu bàn tay (chữ B mu tay hướng camera vẫn ra B
+# ~99%), nên khi classifier xác nhận đúng chữ vẫn phải xét góc 3D. Chỉ tính SAI khi pháp
+# tuyến lòng bàn tay lệch quá ngưỡng này (lật hẳn, vd mu tay thay lòng tay ~170°) — xa hơn
+# nhiều so với ngưỡng chấm 20° — để không quay lại tình trạng báo nhầm của phát hiện lỗi.
+PALM_FLIP_DEG = 90.0
+
+
+def palm_flipped(angle_3d):
+    """True khi góc 3D cho thấy lòng bàn tay lật ngược so với mẫu (>= PALM_FLIP_DEG)."""
+    if not angle_3d:
+        return False
+    return float(angle_3d.get("normal_deviation_deg") or 0.0) >= PALM_FLIP_DEG
 
 
 def _orientation_flags(info, strength):

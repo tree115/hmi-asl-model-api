@@ -202,7 +202,7 @@ class FeedbackApiTests(unittest.TestCase):
         angle = body["detection"]["components"]["orientation"]["angle_3d"]
         self.assertFalse(angle["accepted"])
         self.assertAlmostEqual(angle["excess"], 1.5, places=1)
-        self.assertEqual(body["feedback_version"], "feedback-l1-v5")
+        self.assertEqual(body["feedback_version"], "feedback-l1-v6")
 
     def test_clear_3d_orientation_error_reported_first(self):
         body = self.post("K")
@@ -212,6 +212,41 @@ class FeedbackApiTests(unittest.TestCase):
         self.assertEqual(fb["component"], "O")
         self.assertIn("Hãy xoay cổ tay", fb["hint"])
         self.assertEqual(fb["highlight_landmarks"], [0, 1, 5, 9, 13, 17])
+
+    def _post_with_a_orientation(self, degrees):
+        """Classifier ra đúng A; mẫu hướng 3D của A xoay `degrees` quanh trục ngón."""
+        normal, up = fixture_axes()
+        path = Path(self.tmp.name) / f"o3_a_{degrees}.npz"
+        o3.save_templates(path, {"A": {
+            "normal": rotate(normal, up, degrees), "up": up, "thr_normal": 20.0, "thr_up": 20.0,
+        }})
+        saved = os.environ["AI_ORIENTATION3D_DATA"]
+        os.environ["AI_ORIENTATION3D_DATA"] = str(path)
+        try:
+            return self.post("A")
+        finally:
+            os.environ["AI_ORIENTATION3D_DATA"] = saved
+
+    def test_palm_flip_is_wrong_even_when_classifier_matches(self):
+        # Mu bàn tay thay lòng bàn tay: classifier vẫn ra đúng chữ nhưng phải báo sai hướng.
+        body = self._post_with_a_orientation(170)
+        self.assertEqual(body["recognition"]["predicted_label"], "A")
+        self.assertFalse(body["is_correct"])
+        self.assertEqual(body["results"]["O"], "wrong")
+        self.assertEqual(body["results"]["H"], "correct")
+        self.assertEqual(body["diagnosis_source"], "feature_templates")
+        fb = body["feedbacks"][0]
+        self.assertEqual((fb["component"], fb["error_type"]), ("O", "orientation"))
+        self.assertIn("Hãy xoay cổ tay", fb["hint"])
+        self.assertEqual([e["type"] for e in body["errors"]], ["orientation"])
+        self.assertIsNone(body["similar_sign"])
+
+    def test_moderate_orientation_tilt_still_correct_when_classifier_matches(self):
+        # Lệch 45° (quá ngưỡng chấm 20° nhưng chưa lật tay): giữ quy tắc tin classifier.
+        body = self._post_with_a_orientation(45)
+        self.assertFalse(body["detection"]["components"]["orientation"]["angle_3d"]["accepted"])
+        self.assertTrue(body["is_correct"])
+        self.assertEqual(body["feedbacks"], [])
 
     def test_3d_orientation_within_threshold_counts_correct(self):
         # Mẫu B trùng hướng với tay: hướng ĐÚNG dù 2D có lệch hay không.
@@ -299,6 +334,9 @@ class FeedbackApiTests(unittest.TestCase):
         self.assertEqual(last["level"], 3)
         self.assertTrue(last["steps"])
         self.assertTrue(all(isinstance(s, str) and s.endswith(".") for s in last["steps"]))
+        # Cấp 3 cũng mang khung xương mẫu (điểm cuối animation tay mẫu ở FE).
+        self.assertEqual(last["visual"]["type"], "reference_skeleton")
+        self.assertEqual(len(last["visual"]["landmarks"]), 21)
 
     def test_jz_visual_stays_null(self):
         frames = json.loads((ROOT / "integration/jz_example_request.json").read_text(encoding="utf-8"))

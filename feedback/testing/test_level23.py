@@ -38,6 +38,13 @@ class AttachLevel23Tests(unittest.TestCase):
         self.assertEqual(len(lm), 21)
         self.assertTrue(all(len(p) == 3 for p in lm))
 
+    def test_level3_gets_reference_skeleton_and_steps(self):
+        fb = generate_feedback("H", 3, _info(), target="B")
+        attach_level2_3([fb], "B", {"B": SKELETON})
+        self.assertEqual(fb["visual"]["type"], "reference_skeleton")
+        self.assertEqual(len(fb["visual"]["landmarks"]), 21)
+        self.assertTrue(fb["steps"])
+
     def test_level2_without_skeleton_keeps_visual_null(self):
         fb = generate_feedback("H", 2, _info(), target="J", version="V2")
         attach_level2_3([fb], "J", {"B": SKELETON})

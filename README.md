@@ -61,7 +61,7 @@ Kiểm tra: http://127.0.0.1:8001/health · Swagger: http://127.0.0.1:8001/docs
 | `AI_CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173` | Origin FE được gọi trực tiếp |
 | `AI_ERROR_TEMPLATE_DATA` | `data/error_templates.npz` | File mẫu chuẩn cho phát hiện lỗi |
 | `AI_ORIENTATION3D_DATA` | `data/orientation3d_templates.npz` | Mẫu hướng 3D (pháp tuyến lòng bàn tay, hướng ngón) |
-| `AI_SKELETON_DATA` | `data/reference_skeletons.npz` | Khung xương mẫu cho `visual` của feedback Cấp 2 (thiếu file thì `visual` = `null`) |
+| `AI_SKELETON_DATA` | `data/reference_skeletons.npz` | Khung xương mẫu cho `visual` của feedback Cấp 2/3 (thiếu file thì `visual` = `null`) |
 | `AI_FEEDBACK_LOG` | (không bật) | Đặt = đường dẫn file để ghi mỗi lượt `/feedback` một dòng JSONL (landmark + kết quả, xem HANDOFF_FEEDBACK.md); dùng cho số liệu người thật |
 | `AI_TEMPLATE_HANDEDNESS` | `Right` | Nhãn FE gửi cho tay cùng chiều với mẫu (tay phải); tay kia được lật trước khi so. Đổi thành `Left` nếu thử thật thấy hướng bị đảo |
 

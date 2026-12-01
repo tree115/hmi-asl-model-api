@@ -25,6 +25,7 @@ from features.descriptors import describe_attempt, reference_finger_states
 from feedback.feedback_generation import (
     COMPONENT_TO_GROUP,
     primary_component_results,
+    palm_flipped,
     attach_level2_3,
     error_infos_from_detection,
     similar_sign,
@@ -34,7 +35,7 @@ from feedback.feedback_log import log_feedback
 from feedback.history_summary import summarize_history
 from errors.pair_features import pair_features
 
-FEEDBACK_VERSION = "feedback-l1-v5"
+FEEDBACK_VERSION = "feedback-l1-v6"
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
@@ -963,6 +964,16 @@ def feedback(payload: FeedbackRequest):
         # sai lệch đặc trưng (detection hiện còn báo nhầm nhiều).
         component_results = {c: True for c in components}
         source = "feature_templates" if detection else "classifier_only"
+        if palm_flipped(angle_3d):
+            # Ngoại lệ: classifier không phân biệt lòng/mu bàn tay, nên lật tay hẳn
+            # (góc 3D >= PALM_FLIP_DEG) vẫn tính SAI hướng dù classifier ra đúng chữ.
+            component_results["O"] = False
+            if detection is None or detection.get("errors"):
+                # Thiếu mẫu chuẩn đặc trưng: tạo detection tối thiểu để có gợi ý hướng 3D.
+                detection = {"components": {"orientation": {
+                    "score": 0.0, "deviations": [], "angle_3d": angle_3d,
+                }}}
+            source = "feature_templates"
     else:
         # Classifier xác nhận sai: mẫu chuẩn chỉ dùng để chọn MỘT thành phần sai
         # nặng nhất; các thành phần lệch khác bị bỏ qua (xem primary_component_results).
@@ -1036,7 +1047,8 @@ def feedback(payload: FeedbackRequest):
         **base,
         status=out["status"],
         reason=None,
-        is_correct=bool(recog.matches_target),
+        # Đúng = classifier ra đúng chữ VÀ không thành phần nào bị tính sai (ngoại lệ lật tay).
+        is_correct=bool(recog.matches_target) and all(component_results.values()),
         diagnosis_source=source,
         results=out["results"],
         suppressed_components=suppressed,

@@ -1109,7 +1109,7 @@
           "feedback_version": {
             "type": "string",
             "title": "Feedback Version",
-            "default": "feedback-l1-v5"
+            "default": "feedback-l1-v6"
           }
         },
         "type": "object",

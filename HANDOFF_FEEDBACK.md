@@ -38,7 +38,7 @@ Ví dụ: [integration/feedback_example_request.json](integration/feedback_examp
 | `reason` | Khi `not_evaluated`: `uncertain`, `no_hand`, `invalid_landmarks`, `unsupported_target` |
 | `is_correct` | Gửi BE `is_correct` (`null` khi `not_evaluated`) |
 | `recognition` | `status`, `predicted_label`, `model_confidence`, `stability`… như `/predict/attempt`. Gửi BE `status`, `predicted_sign`, `model_confidence` |
-| `feedbacks[]` | Hiển thị: `message` (dòng chính), `hint` (cách sửa), `level`, `error_type`, `details`, `highlight_landmarks` (điểm cần tô trên tay người học, xem dưới). **Cấp 2** có thêm `visual` = khung xương mẫu (xem "Khung xương mẫu (Cấp 2)"); **Cấp 3** có thêm `steps` = các bước theo thứ tự (xem "Các bước (Cấp 3)") |
+| `feedbacks[]` | Hiển thị: `message` (dòng chính), `hint` (cách sửa), `level`, `error_type`, `details`, `highlight_landmarks` (điểm cần tô trên tay người học, xem dưới). **Cấp 2 và 3** có thêm `visual` = khung xương mẫu (xem "Khung xương mẫu (Cấp 2/3)"); **Cấp 3** có thêm `steps` = các bước theo thứ tự (xem "Các bước (Cấp 3)") |
 | `feedback_level` | Cấp của feedback đầu tiên → BE `client_feedback_level` |
 | `errors[]` | `{type, severity, details}` → gửi nguyên vào BE `errors` |
 | `history` | **Lưu lại**, gửi ở lượt sau |
@@ -58,7 +58,12 @@ lượt sai thứ 6 có `steps` — xem hai mục dưới).
 1. Classifier (giống `/predict/attempt`) quyết định đúng/sai. Không chấm được → `not_evaluated`,
    `history` trả lại nguyên vẹn, **không** tính là lượt sai.
 2. Đúng chữ mục tiêu → mọi thành phần `correct` (bỏ qua sai lệch đặc trưng vì phần phát hiện
-   lỗi còn báo nhầm).
+   lỗi còn báo nhầm). **Ngoại lệ (từ `feedback-l1-v6`): lật bàn tay.** Classifier gần như không
+   phân biệt lòng/mu bàn tay (chữ B làm bằng mu tay hướng camera vẫn ra B ~99%), nên nếu góc 3D
+   giữa pháp tuyến lòng bàn tay và mẫu ≥ `PALM_FLIP_DEG` = 90° thì hướng tính `wrong`,
+   `is_correct` = `false` và có feedback hướng ("Hãy xoay cổ tay để …"). Lệch dưới 90° (dù quá
+   ngưỡng chấm 20°) vẫn giữ quy tắc tin classifier. `is_correct` = classifier đúng chữ **và**
+   không thành phần nào `wrong`.
 3. Sai chữ → so đặc trưng (trung vị trên các frame có tay) với mẫu chuẩn, nhưng **chỉ tính sai một
    thành phần**: thành phần có đặc trưng lệch nặng nhất (|z| lớn nhất). Thành phần lệch khác vào
    `suppressed_components`: không cập nhật lịch sử, không tăng cấp, không sinh feedback. Thành phần
@@ -193,9 +198,10 @@ Cách vẽ ở FE: lấy landmarks của frame đang hiển thị (cùng tay đ�
 bằng màu cảnh báo, các điểm khác giữ màu thường. Chỉ số là của landmark gốc, nên dùng được cả khi
 khung hình hiển thị lật gương (chỉ cần lật tọa độ x lúc vẽ như FE đang làm).
 
-### Khung xương mẫu (Cấp 2)
+### Khung xương mẫu (Cấp 2/3)
 
-Feedback Cấp 2 có `visual`:
+Feedback Cấp 2 và Cấp 3 có `visual` (Cấp 3 gửi lại cùng khung xương để FE làm điểm cuối
+animation tay mẫu, không phải nhớ từ lượt Cấp 2 trước):
 
 ```json
 {"type": "reference_skeleton", "unit": "palm_length", "landmarks": [[x, y, z] × 21]}
@@ -207,7 +213,7 @@ Feedback Cấp 2 có `visual`:
   Đặt `AI_SKELETON_DATA` để dùng file khác; thiếu file → `visual` giữ `null` (FE hiển thị text
   như Cấp 1, API không lỗi).
 - Cấp 2 trở lên ở chế độ `adaptive` mới có; chế độ `fixed` luôn Cấp 1 nên không bao giờ có `visual`.
-- **J/Z (V2) không có khung xương** (dữ liệu chỉ có chữ tĩnh) → `visual` = `null`, vẫn có `steps` ở Cấp 3.
+- **J/Z (V2) không có khung xương** (dữ liệu chỉ có chữ tĩnh) → `visual` = `null` ở cả Cấp 2/3, vẫn có `steps` ở Cấp 3.
 
 Cách vẽ ở FE (khung xương mẫu là tay phải, cùng topology MediaPipe 0–20):
 
