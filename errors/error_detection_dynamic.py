@@ -360,6 +360,21 @@ def load_templates(path):
                 ):
                     raise ValueError(f"{key} phải là vector số nguyên không âm")
                 templates[key] = counts.astype(np.int64)
+        for key, shape, dtype in (
+            ("valid_counts", templates["means"].shape, np.integer),
+            ("required_features", templates["means"].shape[::2], np.bool_),
+            ("movement_valid_counts", templates["movement_means"].shape, np.integer),
+        ):
+            if key in data:
+                values = data[key]
+                if values.shape != shape or not np.issubdtype(values.dtype, dtype):
+                    raise ValueError(f"Invalid {key} in template")
+                if dtype == np.integer:
+                    counts = templates.get("sample_counts")
+                    limit = counts.reshape((-1,) + (1,) * (values.ndim - 1)) if counts is not None else 0
+                    if (values < 0).any() or (values > limit).any():
+                        raise ValueError(f"Invalid {key} in template")
+                templates[key] = values
         return templates
 
 
@@ -373,7 +388,51 @@ Tính chi phí DTW trung bình trên đường căn chỉnh.
 """
 
 
-def _dtw_path(sequence, reference, scale):
+MIN_COVERAGE = 0.8
+MIN_DTW_OVERLAP = 0.5
+MAX_MOVEMENT_GAP = 0.1
+
+
+def _feature_validity(sequence, supplied=None):
+    if supplied is not None:
+        valid = np.asarray(supplied)
+        if valid.shape != sequence.shape or valid.dtype != bool:
+            raise ValueError("feature_validity must be a boolean matrix shaped like features")
+        valid = valid.copy()
+        valid[:, QUALITY_INDICES_V2] = False
+        return valid
+    # Older feature samples expose block-level flags only.
+    valid = np.zeros(sequence.shape, dtype=bool)
+    presence = sequence[:, _V2_LAYOUT.presence] > 0.5
+    flags = sequence[:, V2_MASK_START:] > 0.5
+    hand_width = _V2_LAYOUT.dominant_local.stop - _V2_LAYOUT.dominant_local.start
+    pose_width = 2 * len(_POSE_POINTS)
+    lip_width = _V2_LAYOUT.positions.stop - 2 * hand_width - pose_width
+    widths = (hand_width, hand_width, pose_width, lip_width)
+    positions = np.repeat(presence, widths, axis=1)
+    valid[:, _V2_LAYOUT.positions] = positions
+    valid[1:, _V2_LAYOUT.velocity] = positions[1:] & positions[:-1]
+    for hand, local in enumerate((_V2_LAYOUT.dominant_local, _V2_LAYOUT.other_local)):
+        valid[:, local] = presence[:, hand, None]
+        start = V2_ARM_START + 3 * hand
+        valid[:, start:start + 3] = flags[:, hand + 2, None]
+        start = V2_HANDSHAPE_START + 8 * hand
+        valid[:, start:start + 8] = presence[:, hand, None]
+        start = V2_LOCAL_TIPS_START + 10 * hand
+        valid[:, start:start + 10] = flags[:, hand, None]
+        start = V2_FACE_START + 20 * hand
+        valid[:, start:start + 20] = (flags[:, 5] & presence[:, hand])[:, None]
+    valid[:, V2_BILATERAL_START:V2_FACE_START] = flags[:, 4, None]
+    return valid
+
+
+def _dtw_overlap(query_valid, reference_valid):
+    common = query_valid & reference_valid
+    minimum = MIN_DTW_OVERLAP * max(query_valid.sum(), reference_valid.sum())
+    return common, common.any() and common.sum() >= minimum
+
+
+def _dtw_path(sequence, reference, scale, query_valid=None, reference_valid=None):
     """Return (query-index, template-index) path and normalized DTW cost."""
     n, m = len(sequence), len(reference)
     costs = np.full((n + 1, m + 1), np.inf, dtype=float)
@@ -384,7 +443,12 @@ def _dtw_path(sequence, reference, scale):
         for j in range(1, m + 1):
             step_scale = scale[j - 1] if np.ndim(scale) == 2 else scale
             delta = (sequence[i - 1] - reference[j - 1]) / step_scale
-            local = float(np.mean(np.minimum(delta * delta, 16.0)))
+            if query_valid is None:
+                local = float(np.mean(np.minimum(delta * delta, 16.0)))
+            else:
+                common, enough = _dtw_overlap(query_valid[i - 1], reference_valid[j - 1])
+                # Keep a path across short gaps without rewarding low-support pairs.
+                local = float(np.mean(np.minimum(delta[common] ** 2, 16.0))) if enough else 16.0
             options = (costs[i - 1, j - 1], costs[i - 1, j], costs[i, j - 1])
             step = int(np.argmin(options))
             costs[i, j] = local + options[step]
@@ -423,6 +487,22 @@ Tạo chuỗi mới aligned có cùng số frame và cấu trúc với template.
 
 
 # dựa vào dtw ghép ở trên, đưa chuỗi đầu vào về cùng cấu trúc thời gian với template
+def _align_observations(sequence, reference, scale, query_valid, reference_valid, *, training=False):
+    path, distance = _dtw_path(sequence, reference, scale, query_valid, reference_valid)
+    totals = np.zeros_like(reference, dtype=float)
+    counts = np.zeros_like(reference, dtype=int)
+    for i, j in path:
+        common, enough = _dtw_overlap(query_valid[i], reference_valid[j])
+        if enough:
+            # In training, a well-supported pair can fill holes in the medoid.
+            valid = query_valid[i] if training else common
+            totals[j, valid] += sequence[i, valid]
+            counts[j, valid] += 1
+    observed = counts > 0
+    values = np.divide(totals, counts, out=np.zeros_like(totals), where=observed)
+    return values, observed, distance
+
+
 def _align_to_template(sequence, reference, scale):
     path, distance = _dtw_path(sequence, reference, scale)
     aligned = np.empty_like(reference, dtype=float)
@@ -435,20 +515,31 @@ def _align_to_template(sequence, reference, scale):
 
 
 # tính toán các đặc trưng chuyển động từ chuỗi đầu vào
+def _movement_validity(validity):
+    wrist = _V2_LAYOUT.velocity.start
+    return validity[1:, wrist:wrist + 2].all(axis=1)
+
+
+def _column_coverage(validity):
+    coverage = validity.mean(axis=0)
+    coverage[_V2_LAYOUT.velocity] = (
+        validity[1:, _V2_LAYOUT.velocity].mean(axis=0) if len(validity) > 1 else 0
+    )
+    return coverage
+
+
+def _longest_missing_run(valid):
+    edges = np.flatnonzero(np.diff(np.r_[False, ~valid, False]))
+    return int(np.max(edges[1::2] - edges[::2], initial=0))
+
+
 def _sequence_movement(
-    features, schema_version=SCHEMA_VERSION, duration_seconds=None
+    features, schema_version=SCHEMA_VERSION, duration_seconds=None, validity=None
 ):
     if schema_version == SCHEMA_VERSION_V2:
         velocity = features[:, _V2_LAYOUT.velocity]
-        dominant_present = (
-            features[:, _V2_LAYOUT.presence.start] > 0.5
-        )
-        if len(velocity) > 1:
-            transitions = velocity[1:]
-            valid_frames = dominant_present[1:] & dominant_present[:-1]
-        else:
-            transitions = velocity
-            valid_frames = dominant_present
+        transitions = velocity[1:]
+        valid_frames = _movement_validity(_feature_validity(features, validity))
         if not len(transitions):
             return np.full(N_MOVEMENT_FEATURES, np.nan, dtype=float)
         wrist_delta = transitions[:, :2]
@@ -493,6 +584,7 @@ def _sequence_movement(
 def _extract_sample_input(
     x, duration_seconds, movement_features, schema_version=SCHEMA_VERSION
 ):
+    validity = None
     if isinstance(x, Mapping):  # kiểm tra dữ liệu đầu vào
         sample = x
         sample_schema = sample.get("schema_version", schema_version)
@@ -501,6 +593,7 @@ def _extract_sample_input(
                 f"sample có schema {sample_schema}, cần schema {schema_version}"
             )
         x = sample.get("features")
+        validity = sample.get("feature_validity")
         duration_seconds = sample.get("duration_seconds", duration_seconds)
         movement_features = sample.get(
             "movement_features", sample.get("movement", movement_features)
@@ -515,18 +608,10 @@ def _extract_sample_input(
         duration_seconds = float(duration_seconds)
         if not np.isfinite(duration_seconds) or duration_seconds < 0:
             raise ValueError("duration_seconds phải hữu hạn và không âm")
-    if (
-        schema_version == SCHEMA_VERSION_V2
-        and movement_features is None
-        and duration_seconds is None
-        and len(sequence) > 1
-    ):
-        raise ValueError(
-            "duration_seconds cần có để tính movement_features cho schema v2"
-        )
     if movement_features is None:
         movement_features = _sequence_movement(
-            sequence, schema_version, duration_seconds
+            sequence, schema_version, duration_seconds,
+            validity,
         )
     movement_features = np.asarray(movement_features, dtype=float)
     if movement_features.shape != (N_MOVEMENT_FEATURES,):
@@ -605,7 +690,7 @@ def _top_temporal_deviations(z, actual, reference, feature_indices, names, featu
     return candidates[:top_k]
 
 
-def _quality_report(sequence, schema_version):
+def _quality_report(sequence, schema_version, source_flags=None):
     if schema_version != SCHEMA_VERSION_V2 or not len(sequence):
         return {"coverage": {}, "warnings": []}
     quality_names = {
@@ -620,19 +705,33 @@ def _quality_report(sequence, schema_version):
         "both_hands_present": V2_MASK_START + 4,
         "face_anchors_present": V2_MASK_START + 5,
     }
-    coverage = {name: round(float(np.mean(sequence[:, index] > 0.5)), 3)
-                for name, index in quality_names.items()}
+    flags = sequence[:, list(quality_names.values())] > 0.5
+    if source_flags is not None:
+        flags = np.asarray(source_flags)
+        if flags.ndim != 2 or not len(flags) or flags.shape[1] != len(quality_names) or flags.dtype != bool:
+            raise ValueError("Invalid source_quality_flags")
+    coverage = {
+        name: round(float(value), 3)
+        for name, value in zip(quality_names, flags.mean(axis=0))
+    }
     warnings = [{"code": "low_tracking_coverage", "feature": name, "coverage": value}
-                for name, value in coverage.items() if value < 0.8]
+                for name, value in coverage.items() if value < MIN_COVERAGE]
     return {"coverage": coverage, "warnings": warnings}
 
 
-def _empty_detection(use, sequence, schema_version, top_k):
+def _missing_component(group, reason, **details):
+    return {"component": group, "reason": reason, **details}
+
+
+def _empty_detection(use, sequence, schema_version, top_k, reason="no_hand"):
+    missing = [_missing_component(group, reason) for group in use]
     return {
         "score": None,
         "dtw_distance": None,
         "components": {group: {"score": None, "deviations": []} for group in use},
-        "errors": ["no_hand"],
+        "errors": [reason],
+        "required_components": list(use),
+        "missing_required_components": missing,
         "quality": _quality_report(sequence, schema_version),
         "deviation_policy": {
             "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
@@ -707,9 +806,9 @@ def detect_errors(
         or not has_hand
     ):
         return _empty_detection(use, sequence, schema_version, top_k)
-    if "duration" in use and duration_seconds is None:
+    if schema_version == SCHEMA_VERSION and "duration" in use and duration_seconds is None:
         raise ValueError("duration_seconds cần có khi chấm nhóm duration")
-    if not np.isfinite(movement_features).all():
+    if schema_version == SCHEMA_VERSION and not np.isfinite(movement_features).all():
         return _empty_detection(use, sequence, schema_version, top_k)
 
     # lấy template tương ứng và chữ cần đánh giá
@@ -718,14 +817,43 @@ def detect_errors(
     std = templates["stds"][label_index]
     # căn chỉnh chuỗi đầu vào bằng DTW
     alignment_scale = np.maximum(std, _STD_MINS[schema_version][None, :])
+    missing = []
+    dtw_distance = None
     if schema_version == SCHEMA_VERSION_V2:
-        alignment_scale = alignment_scale.copy()
-        alignment_scale[:, QUALITY_INDICES_V2] = 1e6
-    aligned, dtw_distance = _align_to_template(sequence, reference, alignment_scale)
-    z = (aligned - reference) / std  # Tính Z-score cho từng đặc trưng tại từng frame.
+        sample_valid = _feature_validity(sequence, x.get("feature_validity") if isinstance(x, Mapping) else None)
+        source_valid = np.asarray(x.get("source_feature_validity", sample_valid) if isinstance(x, Mapping) else sample_valid)
+        if source_valid.ndim != 2 or source_valid.shape[1] != sequence.shape[1] or source_valid.dtype != bool or not len(source_valid):
+            raise ValueError("Invalid source_feature_validity")
+        source_coverage = _column_coverage(source_valid)
+        template_has_validity = all(
+            key in templates for key in ("sample_counts", "valid_counts", "required_features", "movement_valid_counts")
+        )
+        if template_has_validity:
+            sample_count = int(templates["sample_counts"][label_index])
+            # Require multiple observations whenever multiple reference clips exist.
+            minimum = max(min(2, sample_count), int(np.ceil(sample_count * 0.5)), 1)
+            required = templates["required_features"][label_index]
+            reference_valid = (templates["valid_counts"][label_index] >= minimum) & required
+            aligned, aligned_valid, distance = _align_observations(
+                sequence, reference, alignment_scale, sample_valid & required, reference_valid
+            )
+            if aligned_valid.any():
+                dtw_distance = distance
+            z = np.where(aligned_valid, (aligned - reference) / std, np.nan)
+            reference_coverage = _column_coverage(reference_valid)
+            aligned_coverage = _column_coverage(aligned_valid)
+    else:
+        aligned, dtw_distance = _align_to_template(sequence, reference, alignment_scale)
+        z = (aligned - reference) / std  # Tính Z-score cho từng đặc trưng tại từng frame.
     result = {
-        "components": {}, "dtw_distance": round(dtw_distance, 4),
-        "quality": _quality_report(sequence, schema_version),
+        "components": {},
+        "dtw_distance": round(dtw_distance, 4) if dtw_distance is not None else None,
+        "required_components": list(use),
+        "missing_required_components": missing,
+        "quality": _quality_report(
+            sequence, schema_version,
+            x.get("source_quality_flags") if isinstance(x, Mapping) else None,
+        ),
         "deviation_policy": {
             "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
             "max_items_per_component": top_k,
@@ -737,6 +865,9 @@ def detect_errors(
     # đánh giá từng nhóm đặc trưng và tính điểm tổng thể
     for group in use:
         if group == "duration":
+            if duration_seconds is None:
+                missing.append(_missing_component(group, "missing_duration"))
+                continue
             mean = float(templates["duration_means"][label_index])
             std_duration = max(
                 float(templates["duration_stds"][label_index]), DURATION_STD_MIN
@@ -759,16 +890,66 @@ def detect_errors(
             continue
 
         indices = groups[group]
+        include_global_movement = group == "movement"
+        if schema_version == SCHEMA_VERSION_V2:
+            if not template_has_validity:
+                missing.append(_missing_component(group, "template_validity_unavailable"))
+                continue
+            required_indices = indices[required[indices]]
+            if not required_indices.size:
+                missing.append(_missing_component(group, "insufficient_template_coverage"))
+                continue
+            checks = (
+                ("insufficient_template_coverage", reference_coverage),
+                ("insufficient_input_coverage", source_coverage),
+                ("insufficient_aligned_coverage", aligned_coverage),
+            )
+            issue = next(
+                ((reason, coverage) for reason, coverage in checks
+                 if (coverage[required_indices] < MIN_COVERAGE).any()),
+                None,
+            )
+            if issue is not None:
+                reason, coverage = issue
+                affected = required_indices[coverage[required_indices] < MIN_COVERAGE]
+                missing.append(_missing_component(
+                    group, reason, minimum_coverage=MIN_COVERAGE,
+                    coverage=round(float(coverage[required_indices].min()), 4),
+                    missing_features=[feature_metadata[i]["feature"] for i in affected],
+                ))
+                continue
+            if group == "movement":
+                transitions = source_valid[1:, required_indices]
+                allowed_gap = int(np.ceil(len(transitions) * MAX_MOVEMENT_GAP))
+                affected = [
+                    i for i in required_indices
+                    if _longest_missing_run(source_valid[1:, i]) > allowed_gap
+                ]
+                if affected:
+                    missing.append(_missing_component(
+                        group, "movement_tracking_gap", maximum_gap_frames=allowed_gap,
+                        missing_features=[feature_metadata[i]["feature"] for i in affected],
+                    ))
+                    continue
+                include_global_movement = (
+                    duration_seconds is not None
+                    and _movement_validity(source_valid).all()
+                    and _movement_validity(sample_valid).all()
+                    and np.isfinite(movement_features).all()
+                    and (templates["movement_valid_counts"][label_index] >= minimum).all()
+                )
+            indices = required_indices
         group_z = z[:, indices]
-        group_score = _score(group_z)
+        scored_z = group_z[np.isfinite(group_z)]
+        group_score = _score(scored_z)
         deviations = []
-        if group == "movement":
+        if include_global_movement:
             movement_mean = templates["movement_means"][label_index]
             movement_std = np.maximum(
                 templates["movement_stds"][label_index], MOVEMENT_GLOBAL_STD_MIN
             )
             movement_z = (movement_features - movement_mean) / movement_std
-            group_score = _score(np.concatenate([group_z.ravel(), movement_z]))
+            group_score = _score(np.concatenate([scored_z, movement_z]))
             deviations.extend(_top_temporal_deviations(
                 group_z, aligned[:, indices], reference[:, indices], indices,
                 names, feature_metadata, top_k,
@@ -810,6 +991,13 @@ def detect_errors(
         }
 
     # tính điểm chung, điểm tùy vào nhóm nòa có trọng số lớn hơn WEIGHTS
+    if missing:
+        for item in missing:
+            result["components"][item["component"]] = {"score": None, "deviations": []}
+        result["components"] = {group: result["components"][group] for group in use}
+        result["score"] = None
+        return result
+
     weights = np.array([group_weights[group] for group in use], dtype=float)
     scores = np.array(
         [result["components"][group]["score"] for group in use], dtype=float

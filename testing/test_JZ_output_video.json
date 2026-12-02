@@ -1,0 +1,66 @@
+{
+  "input": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\46.avi",
+  "input_type": "video",
+  "target_label": "J",
+  "template_cache": {
+    "path": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\testing\\jz_templates\\jz_template_j_v3.npz",
+    "available": true,
+    "reused": false,
+    "source": "video_cache",
+    "reference_videos": [
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\1.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\112.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\113.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\135.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\179.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\213.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\214.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\215.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\216.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\221.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\223.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\226.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\228.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\234.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\236.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\238.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\239.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\240.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\241.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\262.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\264.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\266.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\273.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\284.avi",
+      "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\68.avi"
+    ],
+    "reference_errors": [
+      {
+        "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\124.avi",
+        "error": "hand_tracking_gap_exceeds_3_frames"
+      },
+      {
+        "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\2.avi",
+        "error": "hand_tracking_gap_exceeds_3_frames"
+      },
+      {
+        "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\24.avi",
+        "error": "hand_tracking_gap_exceeds_3_frames"
+      },
+      {
+        "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\35.avi",
+        "error": "hand_tracking_gap_exceeds_3_frames"
+      },
+      {
+        "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\57.avi",
+        "error": "hand_tracking_gap_exceeds_3_frames"
+      }
+    ]
+  },
+  "detection": {
+    "status": "unavailable",
+    "reason": "tracking_error",
+    "detail": "hand_tracking_gap_exceeds_3_frames"
+  },
+  "features": null
+}

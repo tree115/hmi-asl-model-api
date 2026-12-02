@@ -21,11 +21,16 @@ from ai.gesturesign_features import landmarks as lm
 from ai.gesturesign import GestureSign, label_key
 from ai.onnx_alphabet import OnnxAlphabetClassifier
 from errors.error_detection_dynamic import (
+    FEATURE_COUNT_V2,
+    GROUPS_WITH_DURATION_V2,
     SCHEMA_VERSION_V2,
+    _empty_detection,
     detect_errors,
     load_templates,
 )
-from errors.feature_sample import make_feature_sample
+from errors.error_detectionjz import detect_jz_errors, load_jz_templates
+from features.feature_extractionjz import TrackingError, extract_jz_features
+from errors.feature_sample import InsufficientHandDataError, make_feature_sample
 
 # có chỉnh sửa
 
@@ -117,7 +122,49 @@ class Prediction(BaseModel):
     motion_details: dict | None = None
 
 
+@lru_cache(maxsize=4)
+def _load_jz_reference(path, modified_ns):
+    return load_jz_templates(path)
+
+
+def _jz_feedback(payload, target):
+    template_path = os.environ.get("AI_JZ_TEMPLATE_DATA")
+    if not template_path:
+        return {"status": "unavailable", "reason": "template_not_configured"}
+    try:
+        path = Path(template_path).resolve()
+        templates = _load_jz_reference(str(path), path.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return {"status": "unavailable", "reason": "template_file_not_found"}
+    except (OSError, ValueError, KeyError):
+        return {"status": "unavailable", "reason": "invalid_template"}
+    if target not in templates["labels"]:
+        return {"status": "unavailable", "reason": "template_target_not_found"}
+
+    hands = {frame.handedness for frame in payload.frames
+             if frame.landmarks is not None and frame.handedness is not None}
+    if len(hands) > 1:
+        return {"status": "unavailable", "reason": "hand_changed_retry"}
+
+    try:
+        features = extract_jz_features(
+            [frame.landmarks for frame in payload.frames],
+            [frame.timestamp_ms for frame in payload.frames],
+            label=target,
+            image_width=payload.image_width,
+            image_height=payload.image_height,
+            target_frames=templates["target_frames"],
+            handedness=next(iter(hands), None),
+        )
+    except TrackingError as exc:
+        return {"status": "unavailable", "reason": "tracking_error", "detail": str(exc)}
+    except ValueError:
+        return {"status": "unavailable", "reason": "invalid_landmarks"}
+    return detect_jz_errors(features, target, templates)
+
+
 class AttemptPrediction(Prediction):
+    feedback: dict | None = None
     client_attempt_id: str
     frames_received: int
     frames_usable: int
@@ -198,12 +245,13 @@ class Engine:
         target = payload.target_label.strip().upper()
         total = len(payload.frames)
 
-        def response(status, usable=0, accepted=0, votes=0, **values):
+        def response(status, usable=0, accepted=0, votes=0, feedback=None, **values):
             result = self.result(target, status, start, **values)
             dynamic = result.recognition_method.startswith("trajectory_rules_")
             return AttemptPrediction(
                 **result.model_dump(),
                 client_attempt_id=payload.client_attempt_id,
+                feedback=feedback,
                 frames_received=total,
                 frames_usable=usable,
                 accepted_frames=None if dynamic else accepted,
@@ -220,7 +268,7 @@ class Engine:
             from ai.motion import recognize_motion
 
             outcome = recognize_motion(payload, self.classifier, self.threshold)
-            return response(**outcome)
+            return response(**outcome, feedback=_jz_feedback(payload, target))
         if target not in self.targets:
             return response("unsupported_target")
         features = []
@@ -315,14 +363,9 @@ class Error:
             for start in (lm.LEFT_HAND_START, lm.RIGHT_HAND_START)
         )
         if not has_hand:
-            groups = ("handshape", "orientation", "location", "movement", "duration")
-            return {
-                "score": None,
-                "components": {
-                    group: {"score": None, "deviations": []} for group in groups
-                },
-                "errors": ["no_hand"],
-            }
+            return _empty_detection(
+                GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)), SCHEMA_VERSION_V2, 3
+            )
 
         try:
             # V2 computes one sequence anchor and hand-local features internally.
@@ -334,6 +377,11 @@ class Error:
                 image_width=image_width,
                 image_height=image_height,
                 schema_version=SCHEMA_VERSION_V2,
+            )
+        except InsufficientHandDataError:
+            return _empty_detection(
+                GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)),
+                SCHEMA_VERSION_V2, 3, reason="insufficient_hand_tracking",
             )
         except ValueError as exc:
             raise HTTPException(
@@ -457,6 +505,11 @@ def capabilities():
         "dynamic_letter_modes": {
             "J": "handshape_and_pinky_trajectory",
             "Z": "onnx_DZ_handshape_and_filtered_index_trajectory",
+        },
+        "dynamic_letter_template_feedback": {
+            "endpoint": "attempt",
+            "response_field": "feedback",
+            "targets": ["J", "Z"],
         },
         "dynamic_input_requirements": {
             "endpoint": "attempt",

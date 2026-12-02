@@ -10,6 +10,7 @@ from errors.error_detection_dynamic import (
     MOVEMENT_START,
     SCHEMA_VERSION_V2,
     STD_MIN,
+    V2_FACE_START,
     detect_errors,
     load_templates,
 )
@@ -50,6 +51,8 @@ def _raw_landmark_sequence():
         pose[:] = 0.0
         pose[lm.POSE_LEFT_SHOULDER] = (0.4, 0.3, 0.0)
         pose[lm.POSE_RIGHT_SHOULDER] = (0.6, 0.3, 0.0)
+        pose[lm.POSE_UPPER[7]] = (0.35, 0.5, 0.0)
+        pose[lm.POSE_LEFT_WRIST] = (0.4, 0.6, 0.0)
         pose[23] = (0.4, 0.7, 0.0)
         pose[24] = (0.6, 0.7, 0.0)
 
@@ -142,6 +145,40 @@ class DynamicTemplateTests(unittest.TestCase):
         self.assertEqual(
             result["components"]["duration"]["deviations"][0]["feature"],
             "duration",
+        )
+
+    def test_v2_missing_required_features_do_not_contaminate_template_or_score(self):
+        sample = make_feature_sample(
+            _raw_landmark_sequence(), fps=30, label="HELLO",
+            target_frames=12, image_width=1920, image_height=1080,
+            schema_version=SCHEMA_VERSION_V2,
+        )
+        feature_index = V2_FACE_START
+        sample["feature_validity"][:, feature_index] = True
+        sample["source_feature_validity"][:, feature_index] = True
+        sample["features"][:, feature_index] = 0.5
+        missing = {
+            **sample,
+            "features": sample["features"].copy(),
+            "feature_validity": sample["feature_validity"].copy(),
+            "source_feature_validity": sample["source_feature_validity"].copy(),
+        }
+        missing["features"][:, feature_index] = 0
+        missing["feature_validity"][:, feature_index] = False
+        missing["source_feature_validity"][:, feature_index] = False
+
+        templates = build_dynamic_templates(
+            [sample] * 4 + [missing], target_frames=12, schema_version=SCHEMA_VERSION_V2,
+        )
+        np.testing.assert_allclose(templates["means"][0, :, feature_index], 0.5)
+        np.testing.assert_array_equal(templates["valid_counts"][0, :, feature_index], 4)
+        result = detect_errors(missing, "HELLO", templates)
+        self.assertIsNone(result["score"])
+        self.assertIsNone(result["components"]["location"]["score"])
+        self.assertIsNotNone(result["components"]["handshape"]["score"])
+        self.assertEqual(
+            [(item["component"], item["reason"]) for item in result["missing_required_components"]],
+            [("location", "insufficient_input_coverage")],
         )
 
     def test_v2_samples_build_and_round_trip_versioned_templates(self):

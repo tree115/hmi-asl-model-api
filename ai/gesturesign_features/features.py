@@ -339,14 +339,13 @@ def frame_features(
 
 
 # xử lí toàn bộ chuỗi frame có shape + velocity
-def sequence_features(
-    frames: Frames, feature_set: FeatureSet
-) -> npt.NDArray[np.float32]:
+def sequence_features(frames: Frames, feature_set: FeatureSet, *, return_validity=False):
     """Features for a [T, 543, 3] sequence: per-frame features plus velocity, [T, F2]."""
     layout = feature_layout(feature_set)
     T = frames.shape[0]
     if T == 0:
-        return np.zeros((0, layout.sequence_dim), dtype=np.float32)
+        empty = np.zeros((0, layout.sequence_dim), dtype=np.float32)
+        return (empty, empty.astype(bool)) if return_validity else empty
     anchor = compute_anchor(frames)
     mirror = left_is_dominant(frames)
     features, positions = _frames_features(frames, feature_set, anchor, mirror)
@@ -354,7 +353,16 @@ def sequence_features(
     seen = np.isfinite(positions)
     both = seen[1:] & seen[:-1]
     velocity[1:] = np.where(both, positions[1:] - positions[:-1], 0.0)
-    return np.concatenate([features, velocity], axis=1).astype(np.float32)
+    values = np.concatenate([features, velocity], axis=1).astype(np.float32)
+    if not return_validity:
+        return values
+    valid = np.zeros(values.shape, dtype=bool)
+    valid[:, layout.positions] = seen
+    for block, start in ((layout.dominant_local, 0), (layout.other_local, 2 * lm.N_HAND)):
+        hand = positions[:, start : start + 2 * lm.N_HAND].reshape(T, lm.N_HAND, 2)
+        valid[:, block] = np.isfinite(_hand_local(hand)).reshape(T, -1)
+    valid[1:, layout.velocity] = both
+    return values, valid
 
 
 """

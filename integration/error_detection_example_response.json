@@ -1,0 +1,240 @@
+{
+  "components": {
+    "handshape": {
+      "score": 58.6,
+      "deviations": [
+        {
+          "feature": "dominant_ring_curvature",
+          "time_step": 20,
+          "reference": 1.0031,
+          "actual": 8.5053,
+          "delta": 7.5023,
+          "unit": "normalized",
+          "z_score": 150.05,
+          "direction": "higher",
+          "severity": "major"
+        },
+        {
+          "feature": "dominant_pinky_curvature",
+          "time_step": 16,
+          "reference": 1.005,
+          "actual": 7.5894,
+          "delta": 6.5844,
+          "unit": "normalized",
+          "z_score": 131.69,
+          "direction": "higher",
+          "severity": "major"
+        },
+        {
+          "feature": "dominant_middle_curvature",
+          "time_step": 14,
+          "reference": 1.001,
+          "actual": 6.2302,
+          "delta": 5.2292,
+          "unit": "normalized",
+          "z_score": 104.58,
+          "direction": "higher",
+          "severity": "major"
+        }
+      ]
+    },
+    "orientation": {
+      "score": 64.1,
+      "deviations": [
+        {
+          "feature": "other_forearm_y",
+          "time_step": 16,
+          "reference": -0.9682,
+          "actual": 0.0572,
+          "delta": 1.0254,
+          "unit": "normalized",
+          "z_score": 18.61,
+          "direction": "higher",
+          "severity": "major"
+        },
+        {
+          "feature": "other_elbow_angle",
+          "time_step": 16,
+          "reference": 0.9321,
+          "actual": 0.3997,
+          "delta": -0.5324,
+          "unit": "normalized",
+          "z_score": -10.65,
+          "direction": "lower",
+          "severity": "major"
+        },
+        {
+          "feature": "other_forearm_x",
+          "time_step": 16,
+          "reference": -0.1441,
+          "actual": 0.9984,
+          "delta": 1.1425,
+          "unit": "normalized",
+          "z_score": 5.8,
+          "direction": "higher",
+          "severity": "major"
+        }
+      ]
+    },
+    "location": {
+      "score": 56.7,
+      "deviations": [
+        {
+          "feature": "dominant_thumb_tip_x",
+          "time_step": 13,
+          "reference": -0.2682,
+          "actual": -1.0389,
+          "delta": -0.7707,
+          "unit": "normalized",
+          "z_score": -7.28,
+          "direction": "lower",
+          "severity": "major"
+        },
+        {
+          "feature": "dominant_middle_pip_x",
+          "time_step": 13,
+          "reference": -0.3716,
+          "actual": -1.1061,
+          "delta": -0.7345,
+          "unit": "normalized",
+          "z_score": -7.23,
+          "direction": "lower",
+          "severity": "major"
+        },
+        {
+          "feature": "dominant_index_pip_x",
+          "time_step": 13,
+          "reference": -0.3244,
+          "actual": -1.0114,
+          "delta": -0.687,
+          "unit": "normalized",
+          "z_score": -7.14,
+          "direction": "lower",
+          "severity": "major"
+        }
+      ]
+    },
+    "movement": {
+      "score": null,
+      "deviations": []
+    },
+    "duration": {
+      "score": 28.7,
+      "deviations": [
+        {
+          "feature": "duration",
+          "reference": 0.9333,
+          "actual": 2.2689,
+          "delta": 1.3356,
+          "unit": "seconds",
+          "z_score": 2.85,
+          "direction": "higher",
+          "severity": "minor"
+        }
+      ]
+    }
+  },
+  "dtw_distance": 2.5532,
+  "required_components": [
+    "handshape",
+    "orientation",
+    "location",
+    "movement",
+    "duration"
+  ],
+  "missing_required_components": [
+    {
+      "component": "movement",
+      "reason": "insufficient_input_coverage",
+      "minimum_coverage": 0.8,
+      "coverage": 0.7647,
+      "missing_features": [
+        "velocity_dominant_wrist_x",
+        "velocity_dominant_wrist_y",
+        "velocity_dominant_thumb_cmc_x",
+        "velocity_dominant_thumb_cmc_y",
+        "velocity_dominant_thumb_mcp_x",
+        "velocity_dominant_thumb_mcp_y",
+        "velocity_dominant_thumb_ip_x",
+        "velocity_dominant_thumb_ip_y",
+        "velocity_dominant_thumb_tip_x",
+        "velocity_dominant_thumb_tip_y",
+        "velocity_dominant_index_mcp_x",
+        "velocity_dominant_index_mcp_y",
+        "velocity_dominant_index_pip_x",
+        "velocity_dominant_index_pip_y",
+        "velocity_dominant_index_dip_x",
+        "velocity_dominant_index_dip_y",
+        "velocity_dominant_index_tip_x",
+        "velocity_dominant_index_tip_y",
+        "velocity_dominant_middle_mcp_x",
+        "velocity_dominant_middle_mcp_y",
+        "velocity_dominant_middle_pip_x",
+        "velocity_dominant_middle_pip_y",
+        "velocity_dominant_middle_dip_x",
+        "velocity_dominant_middle_dip_y",
+        "velocity_dominant_middle_tip_x",
+        "velocity_dominant_middle_tip_y",
+        "velocity_dominant_ring_mcp_x",
+        "velocity_dominant_ring_mcp_y",
+        "velocity_dominant_ring_pip_x",
+        "velocity_dominant_ring_pip_y",
+        "velocity_dominant_ring_dip_x",
+        "velocity_dominant_ring_dip_y",
+        "velocity_dominant_ring_tip_x",
+        "velocity_dominant_ring_tip_y",
+        "velocity_dominant_pinky_mcp_x",
+        "velocity_dominant_pinky_mcp_y",
+        "velocity_dominant_pinky_pip_x",
+        "velocity_dominant_pinky_pip_y",
+        "velocity_dominant_pinky_dip_x",
+        "velocity_dominant_pinky_dip_y",
+        "velocity_dominant_pinky_tip_x",
+        "velocity_dominant_pinky_tip_y"
+      ]
+    }
+  ],
+  "quality": {
+    "coverage": {
+      "dominant_hand_present": 0.826,
+      "other_hand_present": 0.0,
+      "pose_present": 1.0,
+      "lips_present": 1.0,
+      "dominant_local_frame_valid": 0.826,
+      "other_local_frame_valid": 0.0,
+      "dominant_arm_present": 1.0,
+      "other_arm_present": 1.0,
+      "both_hands_present": 0.0,
+      "face_anchors_present": 0.826
+    },
+    "warnings": [
+      {
+        "code": "low_tracking_coverage",
+        "feature": "other_hand_present",
+        "coverage": 0.0
+      },
+      {
+        "code": "low_tracking_coverage",
+        "feature": "other_local_frame_valid",
+        "coverage": 0.0
+      },
+      {
+        "code": "low_tracking_coverage",
+        "feature": "both_hands_present",
+        "coverage": 0.0
+      }
+    ]
+  },
+  "deviation_policy": {
+    "selection": "largest_absolute_z_score",
+    "threshold_abs_z": 2.0,
+    "max_items_per_component": 3,
+    "severity_thresholds": {
+      "minor": "2 < |z| < 3",
+      "moderate": "3 <= |z| < 5",
+      "major": "|z| >= 5"
+    },
+    "distinct_features_only": true
+  },
+  "score": null
+}

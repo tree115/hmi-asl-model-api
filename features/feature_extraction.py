@@ -448,6 +448,8 @@ def extract_hand_features_v2(
     image_height,
     duration_seconds,
     eps=1e-8,
+    return_validity=False,
+    mirror=None,
 ):
     """Extract v2 bilateral, face-relative, arm, and local-hand features.
 
@@ -457,6 +459,7 @@ def extract_hand_features_v2(
     the shared bilateral hand/pose/lip representation, time-based position
     velocity, arm geometry, finger curvature, hand-local fingertips,
     inter-hand distances, and hand-to-face-anchor positions.
+    With return_validity, also return a boolean matrix for each measured value.
     """
     frames = np.asarray(frames, dtype=float)
     if frames.ndim != 3 or frames.shape[1] < landmarks.N_POINTS or frames.shape[2] < 2:
@@ -474,12 +477,16 @@ def extract_hand_features_v2(
     ):
         raise ValueError("moving frames require a positive duration_seconds")
     if len(frames) == 0:
-        return np.empty((0, FEATURE_COUNT_V2), dtype=float)
+        empty = np.empty((0, FEATURE_COUNT_V2), dtype=float)
+        return (empty, empty.astype(bool)) if return_validity else empty
 
-    canonical = mirror_landmarks(frames) if left_is_dominant(frames) else frames.copy()
-    base = gesture_sequence_features(canonical.astype(np.float32), "hands_pose_lips").astype(
-        float
+    if mirror is None:
+        mirror = left_is_dominant(frames)
+    canonical = mirror_landmarks(frames) if mirror else frames.copy()
+    base, base_valid = gesture_sequence_features(
+        canonical.astype(np.float32), "hands_pose_lips", return_validity=True
     )
+    base = base.astype(float)
     frame_interval = (
         duration_seconds / (len(frames) - 1)
         if len(frames) > 1 and duration_seconds > 0
@@ -563,6 +570,7 @@ def extract_hand_features_v2(
         arm_masks[:, arm_index] = valid
 
     hand_shape = np.zeros((len(frames), 16), dtype=float)
+    shape_valid = np.zeros_like(hand_shape, dtype=bool)
     local_tips = np.zeros((len(frames), 20), dtype=float)
     hand_masks = np.zeros((len(frames), 2), dtype=float)
     hand_presence = np.zeros((len(frames), 2), dtype=bool)
@@ -618,6 +626,7 @@ def extract_hand_features_v2(
             hand_shape[:, hand_index * 8 + finger_index] = np.where(
                 hand_valid & (direct > eps), ratio, 0.0
             )
+            shape_valid[:, hand_index * 8 + finger_index] = hand_valid & (direct > eps)
 
         for distance_index, mcp_index in enumerate((5, 9, 17), start=5):
             distance = np.linalg.norm(hand[:, 4] - hand[:, mcp_index], axis=1)
@@ -630,6 +639,7 @@ def extract_hand_features_v2(
             hand_shape[:, hand_index * 8 + distance_index] = np.where(
                 hand_valid, normalized, 0.0
             )
+            shape_valid[:, hand_index * 8 + distance_index] = hand_valid
 
         tips = hand[:, [4, 8, 12, 16, 20]] - wrist[:, None, :]
         tip_x = np.sum(tips * x_hand[:, None, :], axis=2)
@@ -728,7 +738,19 @@ def extract_hand_features_v2(
         raise RuntimeError(
             f"v2 feature layout mismatch: {features.shape[1]} != {FEATURE_COUNT_V2}"
         )
-    return np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
+    values = np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
+    if not return_validity:
+        return values
+    validity = np.column_stack((
+        base_valid,
+        np.repeat(arm_masks.astype(bool), 3, axis=1),
+        shape_valid,
+        np.repeat(hand_masks.astype(bool), 10, axis=1),
+        np.repeat(both_hands_valid[:, None], 4, axis=1),
+        np.repeat(face_valid_by_hand, 20, axis=1),
+        np.zeros_like(extra_masks, dtype=bool),
+    ))
+    return values, validity & np.isfinite(features)
 
 
 # Feature extraction to represent phonetics as proposed by Stokoe

@@ -163,6 +163,8 @@ def _detect_sample(sample, templates):
     )
     return {
         "components": components,
+        "required_components": detection["required_components"],
+        "missing_required_components": detection["missing_required_components"],
         "scoring_profiles": [
             {
                 "name": "full",
@@ -179,7 +181,11 @@ def _detect_sample(sample, templates):
         "deviation_policy": detection["deviation_policy"],
         "quality": {
             **detection["quality"],
-            "status": "insufficient_tracking" if detection.get("errors") else "usable",
+            "status": (
+                "insufficient_tracking" if detection.get("errors")
+                else "partial" if detection["missing_required_components"]
+                else "usable"
+            ),
             "image_dimensions": sample.get("image_dimensions"),
         },
     }

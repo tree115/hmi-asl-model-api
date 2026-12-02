@@ -1,0 +1,558 @@
+"""Test J/Z template-deviation detection with a landmark JSON or a video."""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from errors.error_detectionjz import (
+    SCHEMA_VERSION,
+    detect_jz_errors,
+    load_jz_templates,
+)
+from errors.jz_sample import (
+    _read_video,
+    build_reference_template_from_directory,
+    build_template_archive,
+)
+from features.feature_extractionjz import (
+    DEFAULT_TARGET_FRAMES,
+    TrackingError,
+    extract_jz_features,
+)
+
+VIDEO_EXTENSIONS = {".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg"}
+LABEL_PATTERN = re.compile(r"(?<![A-Za-z])([JZ])(?![A-Za-z])", re.IGNORECASE)
+DEFAULT_DATASET = ROOT / "dataset" / "J"
+# DEFAULT_INPUT = DEFAULT_DATASET / "1.avi"
+# DEFAULT_INPUT = ROOT / "testing" / "test_JZ_output_46.landmarks.json"
+DEFAULT_INPUT = ROOT / "integration" / "jz_example_request.json"
+
+DEFAULT_OUTPUT = Path(__file__).resolve().parent / "test_JZ_output_46.json"
+DEFAULT_TEMPLATE_DIR = Path(__file__).resolve().parent / "jz_templates"
+
+
+def _label_from_path(video_path, dataset_dir=None):
+    video_path = video_path.resolve()
+    if dataset_dir is not None:
+        dataset_dir = dataset_dir.resolve()
+        try:
+            folders = (
+                dataset_dir.name,
+                *video_path.relative_to(dataset_dir).parts[:-1],
+            )
+        except ValueError:
+            folders = tuple(parent.name for parent in video_path.parents)
+    else:
+        folders = tuple(parent.name for parent in video_path.parents)
+    for folder in reversed(folders):
+        if folder.upper() in {"J", "Z"}:
+            return folder.upper()
+    match = LABEL_PATTERN.search(video_path.stem)
+    return match.group(1).upper() if match else None
+
+
+def _save_video_landmarks(
+    video_path, json_path, label, handedness, image_mirrored, *, infer_handedness
+):
+    landmarks, _, video = _read_video(
+        video_path, collect_handedness=infer_handedness and handedness is None
+    )
+    if infer_handedness and handedness is None:
+        votes = video["hand_votes"]
+        left, right = votes["Left"], votes["Right"]
+        if left != right:
+            # MediaPipe Hands reports handedness assuming a mirrored image.
+            handedness = "Left" if (left > right) == image_mirrored else "Right"
+    frame_interval_ms = 1000.0 / video["fps"]
+    _write_report(
+        json_path,
+        {
+            "target_label": label,
+            "image_width": video["image_width"],
+            "image_height": video["image_height"],
+            "handedness": handedness,
+            "image_mirrored": image_mirrored,
+            "frames": [
+                {"timestamp_ms": index * frame_interval_ms, "landmarks": points}
+                for index, points in enumerate(landmarks)
+            ],
+        },
+    )
+
+
+def _read_request(json_path):
+    try:
+        payload = json.loads(json_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read landmark JSON {json_path}: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Landmark JSON must contain a request object")
+
+    return payload
+
+
+def _resolve_handedness(payload, handedness_override=None):
+    frames = payload.get("frames")
+    if not isinstance(frames, list):
+        raise ValueError("Landmark JSON must contain a frames list")
+
+    hands = set()
+    for index, frame in enumerate(frames):
+        if not isinstance(frame, dict):
+            raise ValueError(f"Frame {index} must be an object")
+        frame_hand = frame.get("handedness")
+        if frame.get("landmarks") is not None and frame_hand is not None:
+            hands.add(str(frame_hand).strip().title())
+    if len(hands) > 1:
+        raise ValueError("Input changes handedness during the clip")
+    handedness = (
+        handedness_override or payload.get("handedness") or next(iter(hands), None)
+    )
+    if handedness is not None:
+        handedness = str(handedness).strip().title()
+        if handedness not in ("Left", "Right"):
+            raise ValueError("handedness must be Left or Right")
+        if hands and handedness not in hands:
+            raise ValueError("Input handedness metadata conflicts with the override")
+    return handedness
+
+
+def _extract_json_features(
+    payload,
+    target_frames,
+    *,
+    label=None,
+    handedness=None,
+    image_mirrored=None,
+):
+    frames = payload.get("frames")
+    if not isinstance(frames, list):
+        raise ValueError("Landmark JSON must contain a frames list")
+
+    landmarks = []
+    timestamps_ms = []
+    for index, frame in enumerate(frames):
+        if not isinstance(frame, dict):
+            raise ValueError(f"Frame {index} must be an object")
+        landmarks.append(frame.get("landmarks"))
+        timestamps_ms.append(frame.get("timestamp_ms"))
+
+    handedness = _resolve_handedness(payload, handedness)
+    if image_mirrored is None:
+        image_mirrored = payload.get("image_mirrored", False)
+    pose = None
+    if any(frame.get("pose") is not None for frame in frames):
+        pose = [
+            (
+                np.asarray(frame["pose"], dtype=float)[:13, :2]
+                if frame.get("pose") is not None
+                else np.full((13, 2), np.nan)
+            )
+            for frame in frames
+        ]
+    return extract_jz_features(
+        landmarks,
+        timestamps_ms,
+        label=label or payload.get("target_label"),
+        image_width=payload.get("image_width"),
+        image_height=payload.get("image_height"),
+        target_frames=target_frames,
+        handedness=handedness,
+        image_mirrored=image_mirrored,
+        pose=pose,
+    )
+
+
+def _cache_path():
+    return DEFAULT_TEMPLATE_DIR / f"jz_templates_sample_v{SCHEMA_VERSION}.npz"
+
+
+def _default_template_path(label, *, build=False):
+    shared = _cache_path()
+    if build or shared.is_file():
+        return shared
+    labels = (label,) if label else ("J", "Z")
+    existing = [
+        DEFAULT_TEMPLATE_DIR / f"jz_template_{item.lower()}_v{SCHEMA_VERSION}.npz"
+        for item in labels
+    ]
+    available = [path for path in existing if path.is_file()]
+    return available[0] if len(available) == 1 else shared
+
+
+def _check_report_path(output_path, input_path, template_path, manifest):
+    protected = [
+        template_path,
+        template_path.with_suffix(".report.json"),
+        input_path,
+        manifest,
+    ]
+    if output_path.resolve() in {
+        path.resolve() for path in protected if path is not None
+    }:
+        raise ValueError(
+            "--output must differ from the input, manifest and template files"
+        )
+
+
+def _prepare_template(
+    path,
+    label,
+    target_frames,
+    *,
+    manifest=None,
+    reference_directory=None,
+    reference_only=False,
+    handedness=None,
+    image_mirrored=False,
+    force_rebuild=False,
+    input_path=None,
+):
+    reused = path.is_file() and not force_rebuild
+    training_report = path.with_suffix(".report.json")
+    if reused:
+        templates = load_jz_templates(path)
+        if target_frames is not None and templates["target_frames"] != target_frames:
+            raise ValueError("--target-frames does not match the saved template")
+        print(f"Using saved template: {path}")
+    else:
+        if not reference_only and manifest is None:
+            raise ValueError(
+                f"Template needs to be built at {path}; pass --manifest "
+                "or use --reference-only"
+            )
+        if input_path is not None and input_path.resolve() in {
+            path.resolve(),
+            training_report.resolve(),
+        }:
+            raise ValueError("Template files must differ from the input clip")
+        if reference_only:
+            if reference_directory is None:
+                raise ValueError("--reference-only requires a reference directory")
+            templates, _ = build_reference_template_from_directory(
+                reference_directory,
+                path,
+                label,
+                target_frames=target_frames or DEFAULT_TARGET_FRAMES,
+                handedness=handedness,
+                image_mirrored=image_mirrored,
+                excluded_input=input_path,
+            )
+        else:
+            templates = build_template_archive(
+                manifest,
+                path,
+                target_frames=target_frames or DEFAULT_TARGET_FRAMES,
+                excluded_input=input_path,
+            )
+        print(f"Saved template: {path}")
+    if label is not None and label not in templates["labels"]:
+        raise ValueError(f"Template archive has no reference for {label}: {path}")
+    return templates, {
+        "path": str(path),
+        "available": True,
+        "reused": reused,
+        "labels": sorted(templates["labels"]),
+        "preprocessing": templates.get("preprocessing"),
+        "training_report": str(training_report) if training_report.is_file() else None,
+    }
+
+
+def _feature_summary(features):
+    movement = {}
+    for finger, track in features["movement"].items():
+        movement[finger] = {
+            "trajectory_shape": list(track["trajectory"].shape),
+            "corner_count": track["large_turn_count"],
+            "path_length_palm": track["path_length"],
+            "signed_turn_radians": track["signed_turn_radians"],
+            "absolute_turn_radians": track["absolute_turn_radians"],
+            "endpoint": track["endpoint"].tolist(),
+        }
+    return {
+        "version": features["feature_version"],
+        "preprocessing": features["preprocessing"],
+        "handshape_shape": list(features["handshape"].shape),
+        "orientation_shape": list(features["orientation_sequence"].shape),
+        "orientation_reference": features["orientation_delta_reference"],
+        "input_frames": [
+            features["segment_start_frame"],
+            features["segment_end_frame"],
+        ],
+        "duration_seconds": features["duration_seconds"],
+        "hand_coverage": features["hand_coverage"],
+        "interpolated_frames": features["interpolated_frames"],
+        "movement": movement,
+    }
+
+
+def _evaluate_input(
+    input_path,
+    dataset_dir,
+    output_path,
+    label_override,
+    target_frames,
+    template_path=None,
+    force_rebuild=False,
+    *,
+    handedness=None,
+    manifest=None,
+    reference_only=False,
+    image_mirrored=None,
+):
+    suffix = input_path.suffix.lower()
+    payload = None
+    if suffix == ".json":
+        payload = _read_request(input_path)
+        label = label_override or str(payload.get("target_label", "")).strip().upper()
+        input_type = "landmark_json"
+    elif suffix in VIDEO_EXTENSIONS:
+        label = label_override or _label_from_path(input_path, dataset_dir)
+        input_type = "video"
+    else:
+        raise ValueError(
+            f"Unsupported input type {suffix!r}; use landmark JSON or video"
+        )
+    if label not in {"J", "Z"}:
+        raise ValueError("Could not determine target label; use --label J or --label Z")
+
+    effective_handedness = (
+        _resolve_handedness(payload, handedness) if payload is not None else handedness
+    )
+    effective_image_mirrored = (
+        image_mirrored
+        if image_mirrored is not None
+        else payload.get("image_mirrored", False) if payload is not None else False
+    )
+    path = template_path or (
+        DEFAULT_TEMPLATE_DIR / f"jz_template_{label.lower()}_v{SCHEMA_VERSION}.npz"
+        if reference_only
+        else _default_template_path(label, build=manifest is not None or force_rebuild)
+    )
+    _check_report_path(output_path, input_path, path, manifest)
+    landmark_json = None
+    if input_type == "video":
+        landmark_json = output_path.with_suffix(".landmarks.json")
+        _check_report_path(landmark_json, input_path, path, manifest)
+        if landmark_json.resolve() == output_path.resolve():
+            raise ValueError("The landmark JSON must differ from the detector report")
+    templates, cache = _prepare_template(
+        path,
+        label,
+        target_frames,
+        manifest=manifest,
+        reference_directory=dataset_dir,
+        reference_only=reference_only,
+        handedness=effective_handedness,
+        image_mirrored=effective_image_mirrored,
+        force_rebuild=force_rebuild,
+        input_path=input_path,
+    )
+    frames = templates["target_frames"]
+    try:
+        if payload is None:
+            _save_video_landmarks(
+                input_path,
+                landmark_json,
+                label,
+                effective_handedness,
+                effective_image_mirrored,
+                infer_handedness=templates["preprocessing"]["handedness_normalized"],
+            )
+            print(f"Landmark JSON: {landmark_json}")
+            payload = _read_request(landmark_json)
+        features = _extract_json_features(
+            payload,
+            frames,
+            label=label,
+            handedness=effective_handedness,
+            image_mirrored=effective_image_mirrored,
+        )
+    except TrackingError as exc:
+        summary = None
+        detection = {
+            "status": "unavailable",
+            "reason": "tracking_error",
+            "detail": str(exc),
+        }
+    else:
+        summary = _feature_summary(features)
+        if templates["preprocessing"]["handedness_normalized"] and (
+            summary["preprocessing"]["handedness"] is None
+        ):
+            raise ValueError(
+                "The J/Z template requires handedness. Supply --handedness Left or Right."
+            )
+        detection = detect_jz_errors(features, label, templates)
+    report = {
+        "input": str(input_path),
+        "input_type": input_type,
+        "target_label": label,
+        "template_cache": cache,
+        "detection": detection,
+        "features": summary,
+    }
+    if landmark_json is not None:
+        report["landmark_json"] = str(landmark_json)
+    _write_report(output_path, report)
+    return report
+
+
+def _write_report(output_path, report):
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Test J/Z deviation detection with a landmark JSON or video."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        help=f"Input landmark JSON or video (defaults to {DEFAULT_INPUT.relative_to(ROOT)}).",
+    )
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        default=DEFAULT_DATASET,
+        help="Dataset root used to infer the target label from a video path.",
+    )
+    parser.add_argument(
+        "--label",
+        choices=("J", "Z", "j", "z"),
+        help="Target label for scoring or checking a saved template.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT,
+        help="JSON report destination. Video landmarks are saved beside it as *.landmarks.json.",
+    )
+    parser.add_argument(
+        "--template",
+        type=Path,
+        help=f"Template archive (default {_cache_path().relative_to(ROOT)}).",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        help="J/Z training manifest for errors.jz_sample when creating a template.",
+    )
+    parser.add_argument(
+        "--rebuild-template",
+        action="store_true",
+        help="Rebuild the archive from --manifest or --reference-only data.",
+    )
+    parser.add_argument(
+        "--reference-only",
+        action="store_true",
+        help="Build an uncalibrated single-label template from videos in --dataset.",
+    )
+    parser.add_argument(
+        "--template-only",
+        action="store_true",
+        help="Build or verify a template without scoring an input clip.",
+    )
+    parser.add_argument(
+        "--handedness",
+        choices=("Left", "Right"),
+        help="Physical hand used; inferred for video when the template requires it.",
+    )
+    mirror_group = parser.add_mutually_exclusive_group()
+    mirror_group.add_argument(
+        "--image-mirrored",
+        dest="image_mirrored",
+        action="store_true",
+        help="Input image coordinates came from a horizontally mirrored image.",
+    )
+    mirror_group.add_argument(
+        "--image-unmirrored",
+        dest="image_mirrored",
+        action="store_false",
+        help="Input image coordinates came from an unmirrored image.",
+    )
+    parser.set_defaults(image_mirrored=None)
+    parser.add_argument(
+        "--target-frames",
+        type=int,
+        help=f"Number of frames for a new template (default {DEFAULT_TARGET_FRAMES}).",
+    )
+    args = parser.parse_args(argv)
+
+    input_path = args.input.resolve() if args.input else None
+    dataset_dir = args.dataset.resolve()
+    output_path = args.output.resolve()
+    template_path = args.template.resolve() if args.template else None
+    label = args.label.upper() if args.label else None
+    manifest = args.manifest.resolve() if args.manifest else None
+    if args.reference_only and manifest is not None:
+        parser.error("--reference-only cannot be combined with --manifest")
+    if template_path is not None and template_path.suffix.lower() != ".npz":
+        parser.error("--template must have a .npz extension")
+    if args.target_frames is not None and args.target_frames < 12:
+        parser.error("--target-frames must be at least 12")
+
+    try:
+        if args.template_only:
+            if args.reference_only and label is None:
+                parser.error("--reference-only requires --label J or --label Z")
+            path = template_path or (
+                DEFAULT_TEMPLATE_DIR
+                / f"jz_template_{label.lower()}_v{SCHEMA_VERSION}.npz"
+                if args.reference_only
+                else _default_template_path(
+                    label, build=manifest is not None or args.rebuild_template
+                )
+            )
+            _check_report_path(output_path, input_path, path, manifest)
+            _, cache = _prepare_template(
+                path,
+                label,
+                args.target_frames,
+                manifest=manifest,
+                reference_directory=dataset_dir,
+                reference_only=args.reference_only,
+                handedness=args.handedness,
+                image_mirrored=args.image_mirrored or False,
+                force_rebuild=args.rebuild_template,
+                input_path=input_path,
+            )
+            _write_report(output_path, {"status": "ok", "template_cache": cache})
+            print(f"JSON report: {output_path}")
+            return 0
+
+        input_path = input_path or DEFAULT_INPUT
+        if not input_path.is_file():
+            parser.error(f"Input file does not exist: {input_path}")
+        report = _evaluate_input(
+            input_path,
+            dataset_dir,
+            output_path,
+            label,
+            args.target_frames,
+            template_path,
+            args.rebuild_template,
+            handedness=args.handedness,
+            manifest=manifest,
+            reference_only=args.reference_only,
+            image_mirrored=args.image_mirrored,
+        )
+    except (OSError, ValueError, KeyError) as exc:
+        parser.error(str(exc))
+    print(f"JSON report: {output_path}")
+    return 0 if report["detection"]["status"] == "ok" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
