@@ -1,5 +1,5 @@
 {
-  "method": "popsign_signer_split_v1",
+  "method": "popsign_all_clips_v1",
   "clips": [
     {
       "array_key": "frames_0000",
@@ -336,6 +336,58 @@
       "end_frame": 168,
       "source_frame_count": 168,
       "fps": 120.0,
+      "image_width": 1944.0,
+      "image_height": 2592.0
+    },
+    {
+      "array_key": "frames_0026",
+      "video": "dataset\\popsign\\hello\\gtsignstudy4a.8041-hello-2023_01_26_23_32_23.331-0.mp4",
+      "signer_id": "gtsignstudy4a.8041",
+      "label": "HELLO",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 66,
+      "source_frame_count": 66,
+      "fps": 29.833333333333332,
+      "image_width": 1944.0,
+      "image_height": 2592.0
+    },
+    {
+      "array_key": "frames_0027",
+      "video": "dataset\\popsign\\hello\\gtsignstudy4a.8043-hello-2023_01_29_18_43_29.165-0.mp4",
+      "signer_id": "gtsignstudy4a.8043",
+      "label": "HELLO",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 62,
+      "source_frame_count": 62,
+      "fps": 29.896617849283306,
+      "image_width": 1944.0,
+      "image_height": 2592.0
+    },
+    {
+      "array_key": "frames_0028",
+      "video": "dataset\\popsign\\hello\\gtsignstudy4a.8044-hello-2023_01_28_12_47_28.823-0.mp4",
+      "signer_id": "gtsignstudy4a.8044",
+      "label": "HELLO",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 54,
+      "source_frame_count": 54,
+      "fps": 30.0,
+      "image_width": 1944.0,
+      "image_height": 2592.0
+    },
+    {
+      "array_key": "frames_0029",
+      "video": "dataset\\popsign\\hello\\gtsignstudy4a.8049-hello-2023_01_26_09_59_44.386-0.mp4",
+      "signer_id": "gtsignstudy4a.8049",
+      "label": "HELLO",
+      "repetition": 1,
+      "start_frame": 0,
+      "end_frame": 34,
+      "source_frame_count": 34,
+      "fps": 30.0,
       "image_width": 1944.0,
       "image_height": 2592.0
     }

@@ -1,0 +1,34 @@
+{
+  "build_mode": "uncalibrated_reference_only",
+  "label": "J",
+  "target_frames": 45,
+  "reference_count": 12,
+  "reference_videos": [],
+  "reference_errors": [
+    {
+      "image_sequence": "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip6_frames\\J1",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    }
+  ],
+  "preprocessing": {
+    "handedness": null,
+    "image_mirrored": false,
+    "coordinate_system": "unmirrored_image_axes"
+  },
+  "calibrated": false,
+  "reference_image_sequences": [
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip10_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip2_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip2_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip3_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip4_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip4_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip5_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip5_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip7_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip8_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip9_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip9_frames\\J2"
+  ],
+  "image_fps": 30.0
+}

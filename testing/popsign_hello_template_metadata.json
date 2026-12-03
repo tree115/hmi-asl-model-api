@@ -1,8 +1,52 @@
 {
-  "method": "popsign_signer_split_v1",
+  "method": "popsign_all_clips_v1",
   "schema_version": 2,
   "target_frames": 32,
   "video_dimensions": [
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
     [
       1944.0,
       2592.0
@@ -106,23 +150,15 @@
     "dataset\\popsign\\hello\\4a.8021-hello-2023_01_12_15_49_45.098-0.mp4",
     "dataset\\popsign\\hello\\4a.8021-hello-2023_01_14_06_31_16.672-0.mp4",
     "dataset\\popsign\\hello\\4a.8021-hello-2023_01_17_13_12_07.194-0.mp4",
-    "dataset\\popsign\\hello\\4a.8022-hello-2023_01_10_13_44_04.074-0.mp4"
+    "dataset\\popsign\\hello\\4a.8022-hello-2023_01_10_13_44_04.074-0.mp4",
+    "dataset\\popsign\\hello\\gtsignstudy4a.8041-hello-2023_01_26_23_32_23.331-0.mp4",
+    "dataset\\popsign\\hello\\gtsignstudy4a.8043-hello-2023_01_29_18_43_29.165-0.mp4",
+    "dataset\\popsign\\hello\\gtsignstudy4a.8044-hello-2023_01_28_12_47_28.823-0.mp4",
+    "dataset\\popsign\\hello\\gtsignstudy4a.8049-hello-2023_01_26_09_59_44.386-0.mp4"
   ],
-  "validation_signers": [
-    "4a.7007",
-    "4a.8012"
-  ],
-  "validation_videos": [
-    "dataset\\popsign\\hello\\4a.7007-hello-2023_01_05_10_42_25.587-0.mp4",
-    "dataset\\popsign\\hello\\4a.8012-hello-2023_01_04_18_35_28.907-0.mp4",
-    "dataset\\popsign\\hello\\4a.7007-hello-2023_01_06_12_11_00.046-0.mp4",
-    "dataset\\popsign\\hello\\4a.8012-hello-2023_01_05_12_23_12.967-0.mp4",
-    "dataset\\popsign\\hello\\4a.7007-hello-2023_01_30_10_15_42.341-0.mp4",
-    "dataset\\popsign\\hello\\4a.8012-hello-2023_01_05_17_20_14.574-0.mp4"
-  ],
-  "training_sample_count": 19,
-  "validation_sample_count": 6,
-  "seed": 42,
+  "source_video_count": 30,
+  "template_video_count": 30,
+  "template_sample_count": 30,
   "preprocess_options": {
     "max_gap": 8,
     "motion_threshold": 0.1,

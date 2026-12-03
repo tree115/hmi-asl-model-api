@@ -31,11 +31,13 @@ VIDEO_EXTENSIONS = {".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg"}
 LABEL_PATTERN = re.compile(r"(?<![A-Za-z])([JZ])(?![A-Za-z])", re.IGNORECASE)
 DEFAULT_DATASET = ROOT / "dataset" / "J"
 # DEFAULT_INPUT = DEFAULT_DATASET / "1.avi"
-# DEFAULT_INPUT = ROOT / "testing" / "test_JZ_output_46.landmarks.json"
-DEFAULT_INPUT = ROOT / "integration" / "jz_example_request.json"
+DEFAULT_INPUT = ROOT / "testing" / "Tuyen4_self_camera.json"
+# DEFAULT_INPUT = ROOT / "integration" / "jz_example_request.json"
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "test_JZ_output_46.json"
-DEFAULT_TEMPLATE_DIR = Path(__file__).resolve().parent / "jz_templates"
+DEFAULT_TEMPLATE_DIR = ROOT / "testing" / "jz_templates"
+DEFAULT_J_TEMPLATE = ROOT / "testing" / "J_mixed_template.npz"
+# DEFAULT_J_TEMPLATE = ROOT / "testing" / "SignAlpha_J_frames.npz"
 
 
 def _label_from_path(video_path, dataset_dir=None):
@@ -131,6 +133,7 @@ def _extract_json_features(
     label=None,
     handedness=None,
     image_mirrored=None,
+    normalize_handedness=True,
 ):
     frames = payload.get("frames")
     if not isinstance(frames, list):
@@ -164,7 +167,7 @@ def _extract_json_features(
         image_width=payload.get("image_width"),
         image_height=payload.get("image_height"),
         target_frames=target_frames,
-        handedness=handedness,
+        handedness=handedness if normalize_handedness else None,
         image_mirrored=image_mirrored,
         pose=pose,
     )
@@ -175,6 +178,8 @@ def _cache_path():
 
 
 def _default_template_path(label, *, build=False):
+    if label == "J" and not build:
+        return DEFAULT_J_TEMPLATE
     shared = _cache_path()
     if build or shared.is_file():
         return shared
@@ -210,12 +215,21 @@ def _prepare_template(
     manifest=None,
     reference_directory=None,
     reference_only=False,
+    image_directory=None,
+    image_fps=None,
     handedness=None,
     image_mirrored=False,
     force_rebuild=False,
     input_path=None,
 ):
     reused = path.is_file() and not force_rebuild
+    if image_directory is not None:
+        if label != "J":
+            raise ValueError("--image-directory requires target label J")
+        if reused:
+            raise ValueError(
+                "Use --rebuild-template to include images in an existing archive"
+            )
     training_report = path.with_suffix(".report.json")
     if reused:
         templates = load_jz_templates(path)
@@ -244,6 +258,8 @@ def _prepare_template(
                 handedness=handedness,
                 image_mirrored=image_mirrored,
                 excluded_input=input_path,
+                image_directory=image_directory,
+                image_fps=image_fps,
             )
         else:
             templates = build_template_archive(
@@ -305,6 +321,8 @@ def _evaluate_input(
     handedness=None,
     manifest=None,
     reference_only=False,
+    image_directory=None,
+    image_fps=None,
     image_mirrored=None,
 ):
     suffix = input_path.suffix.lower()
@@ -350,12 +368,15 @@ def _evaluate_input(
         manifest=manifest,
         reference_directory=dataset_dir,
         reference_only=reference_only,
+        image_directory=image_directory,
+        image_fps=image_fps,
         handedness=effective_handedness,
         image_mirrored=effective_image_mirrored,
         force_rebuild=force_rebuild,
         input_path=input_path,
     )
     frames = templates["target_frames"]
+    normalize_handedness = templates["preprocessing"]["handedness_normalized"]
     try:
         if payload is None:
             _save_video_landmarks(
@@ -364,7 +385,7 @@ def _evaluate_input(
                 label,
                 effective_handedness,
                 effective_image_mirrored,
-                infer_handedness=templates["preprocessing"]["handedness_normalized"],
+                infer_handedness=normalize_handedness,
             )
             print(f"Landmark JSON: {landmark_json}")
             payload = _read_request(landmark_json)
@@ -374,6 +395,7 @@ def _evaluate_input(
             label=label,
             handedness=effective_handedness,
             image_mirrored=effective_image_mirrored,
+            normalize_handedness=normalize_handedness,
         )
     except TrackingError as exc:
         summary = None
@@ -384,9 +406,7 @@ def _evaluate_input(
         }
     else:
         summary = _feature_summary(features)
-        if templates["preprocessing"]["handedness_normalized"] and (
-            summary["preprocessing"]["handedness"] is None
-        ):
+        if normalize_handedness and (summary["preprocessing"]["handedness"] is None):
             raise ValueError(
                 "The J/Z template requires handedness. Supply --handedness Left or Right."
             )
@@ -442,7 +462,7 @@ def main(argv=None):
     parser.add_argument(
         "--template",
         type=Path,
-        help=f"Template archive (default {_cache_path().relative_to(ROOT)}).",
+        help=f"Template archive (J default {DEFAULT_J_TEMPLATE.relative_to(ROOT)}).",
     )
     parser.add_argument(
         "--manifest",
@@ -458,6 +478,16 @@ def main(argv=None):
         "--reference-only",
         action="store_true",
         help="Build an uncalibrated single-label template from videos in --dataset.",
+    )
+    parser.add_argument(
+        "--image-directory",
+        type=Path,
+        help="SignAlphaSet J image root to include with --reference-only.",
+    )
+    parser.add_argument(
+        "--image-fps",
+        type=float,
+        help="FPS used to extract frames in --image-directory.",
     )
     parser.add_argument(
         "--template-only",
@@ -496,6 +526,12 @@ def main(argv=None):
     template_path = args.template.resolve() if args.template else None
     label = args.label.upper() if args.label else None
     manifest = args.manifest.resolve() if args.manifest else None
+    if args.image_directory is not None and not args.reference_only:
+        parser.error("--image-directory requires --reference-only")
+    if (args.image_directory is None) != (args.image_fps is None):
+        parser.error("--image-directory and --image-fps must be used together")
+    if args.image_directory is not None and template_path is None:
+        parser.error("--image-directory requires --template for the mixed archive")
     if args.reference_only and manifest is not None:
         parser.error("--reference-only cannot be combined with --manifest")
     if template_path is not None and template_path.suffix.lower() != ".npz":
@@ -523,6 +559,8 @@ def main(argv=None):
                 manifest=manifest,
                 reference_directory=dataset_dir,
                 reference_only=args.reference_only,
+                image_directory=args.image_directory,
+                image_fps=args.image_fps,
                 handedness=args.handedness,
                 image_mirrored=args.image_mirrored or False,
                 force_rebuild=args.rebuild_template,
@@ -546,6 +584,8 @@ def main(argv=None):
             handedness=args.handedness,
             manifest=manifest,
             reference_only=args.reference_only,
+            image_directory=args.image_directory,
+            image_fps=args.image_fps,
             image_mirrored=args.image_mirrored,
         )
     except (OSError, ValueError, KeyError) as exc:

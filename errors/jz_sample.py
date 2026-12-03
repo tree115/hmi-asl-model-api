@@ -6,10 +6,16 @@ handedness (Left or Right), and path relative to the manifest. Paths can
 refer to videos or JSON objects with image_width, image_height and frames.
 Each JSON frame has timestamp_ms, landmarks, and optionally pose. Label I
 is used only as a negative control.
+
+For a mixed J reference template, pass the video directory in place of
+MANIFEST and add --image-directory DIR --image-fps FPS. For an image-only
+J template, pass the image root in place of MANIFEST and use --images-only
+--image-fps FPS.
 """
 
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -20,6 +26,8 @@ from features.feature_extractionjz import DEFAULT_TARGET_FRAMES, extract_jz_feat
 
 _TARGETS = ("J", "Z")
 _VIDEO_EXTENSIONS = {".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg"}
+
+_IMAGE_EXTENSIONS = {".bmp", ".jpeg", ".jpg", ".png", ".webp"}
 
 
 def _read_video(path, *, collect_handedness=False):
@@ -60,6 +68,52 @@ def _read_video(path, *, collect_handedness=False):
     if collect_handedness:
         options["hand_votes"] = hand_votes
     return landmarks, None, options
+
+
+def _j_image_sequences(directory):
+    for clip in sorted(directory.iterdir()):
+        if not clip.is_dir() or not re.fullmatch(r"J_clip[0-9]+_frames", clip.name):
+            continue
+        for sequence in sorted(clip.iterdir()):
+            if sequence.is_dir() and re.fullmatch(r"J[1-9][0-9]*", sequence.name):
+                yield sequence
+
+
+def _read_image_sequence(directory, fps):
+    import cv2
+    import mediapipe as mp
+
+    images = sorted(
+        ((int(match[1]), path) for path in directory.iterdir()
+         if path.is_file() and path.suffix.lower() in _IMAGE_EXTENSIONS
+         and (match := re.fullmatch(r"frame_([0-9]+)", path.stem))),
+        key=lambda item: item[0],
+    )
+    if not images:
+        raise ValueError("no numbered frame images")
+    landmarks = []
+    dimensions = None
+    with mp.solutions.hands.Hands(
+        static_image_mode=False,
+        max_num_hands=1,
+        model_complexity=1,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5,
+    ) as hands:
+        for _, path in images:
+            image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError(f"cannot read frame: {path.name}")
+            if dimensions is None:
+                dimensions = image.shape[:2]
+            elif image.shape[:2] != dimensions:
+                raise ValueError(f"inconsistent frame dimensions: {path.name}")
+            result = hands.process(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+            hand = result.multi_hand_landmarks
+            landmarks.append([(p.x, p.y, p.z) for p in hand[0].landmark] if hand else None)
+    height, width = dimensions
+    timestamps = [(index - images[0][0]) * 1000.0 / fps for index, _ in images]
+    return landmarks, timestamps, dict(image_width=width, image_height=height, fps=fps)
 
 
 def _read_landmarks(path):
@@ -162,8 +216,10 @@ def build_reference_template_from_directory(
     image_mirrored=False,
     report_path=None,
     excluded_input=None,
+    image_directory=None,
+    image_fps=None,
 ):
-    """Build an uncalibrated template from usable videos in one label directory."""
+    """Build an uncalibrated reference template from videos and optional J images."""
     label = label.strip().upper() if isinstance(label, str) else label
     if label not in _TARGETS:
         raise ValueError("label must be J or Z")
@@ -172,19 +228,34 @@ def build_reference_template_from_directory(
     if not isinstance(image_mirrored, bool):
         raise ValueError("image_mirrored must be a boolean")
 
-    directory, output = Path(directory), Path(output)
+    directory = Path(directory) if directory is not None else None
+    output = Path(output)
     report_path = Path(report_path) if report_path else output.with_suffix(".report.json")
-    if not directory.is_dir():
+    if directory is not None and not directory.is_dir():
         raise ValueError(f"reference directory does not exist: {directory}")
-    if len({directory.resolve(), output.resolve(), report_path.resolve()}) != 3:
+    if output.resolve() == report_path.resolve() or (
+        directory is not None and directory.resolve() in {output.resolve(), report_path.resolve()}
+    ):
         raise ValueError("reference directory, template and report paths must differ")
     excluded = Path(excluded_input).resolve() if excluded_input is not None else None
+
+    if image_directory is not None:
+        image_directory = Path(image_directory)
+        if label != "J" or not image_directory.is_dir():
+            raise ValueError("image_directory must be an existing directory for label J")
+        if image_fps is None or not np.isfinite(image_fps) or image_fps <= 0:
+            raise ValueError("image_fps must be positive and finite when using image sequences")
+    elif image_fps is not None:
+        raise ValueError("image_fps requires image_directory")
+    elif directory is None:
+        raise ValueError("a video or image directory is required")
 
     samples = []
     reference_videos = []
     reference_errors = []
+    video_paths = directory.rglob("*") if directory is not None else ()
     for path in sorted(
-        item for item in directory.rglob("*")
+        item for item in video_paths
         if item.is_file() and item.suffix.lower() in _VIDEO_EXTENSIONS
     ):
         if excluded is not None and path.resolve() == excluded:
@@ -203,8 +274,27 @@ def build_reference_template_from_directory(
         samples.append({"label": label, "features": features})
         reference_videos.append(str(path.resolve()))
 
-    if not samples:
+    if directory is not None and not reference_videos:
         raise ValueError(f"no usable {label} reference videos in {directory}")
+
+    reference_image_sequences = []
+    if image_directory is not None:
+        for sequence in _j_image_sequences(image_directory):
+            if sequence.resolve() == excluded:
+                continue
+            try:
+                landmarks, times, options = _read_image_sequence(sequence, image_fps)
+                features = extract_jz_features(
+                    landmarks, times, label=label, target_frames=target_frames,
+                    handedness=handedness, image_mirrored=image_mirrored, **options,
+                )
+            except (OSError, ValueError) as exc:
+                reference_errors.append({"image_sequence": str(sequence), "error": str(exc)})
+                continue
+            samples.append({"label": label, "features": features})
+            reference_image_sequences.append(str(sequence.resolve()))
+        if not reference_image_sequences:
+            raise ValueError(f"no usable numbered J image sequences in {image_directory}: {reference_errors}")
 
     templates = build_jz_templates(samples)
     templates["preprocessing"] = {
@@ -218,7 +308,7 @@ def build_reference_template_from_directory(
         "build_mode": "uncalibrated_reference_only",
         "label": label,
         "target_frames": target_frames,
-        "reference_count": len(reference_videos),
+        "reference_count": len(samples),
         "reference_videos": reference_videos,
         "reference_errors": reference_errors,
         "preprocessing": {
@@ -228,6 +318,9 @@ def build_reference_template_from_directory(
         },
         "calibrated": False,
     }
+    if image_directory is not None:
+        report["reference_image_sequences"] = reference_image_sequences
+        report["image_fps"] = image_fps
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -341,7 +434,11 @@ def build_template_archive(manifest, output, *, report_path=None,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path)
+    parser.add_argument("manifest", type=Path, help="Manifest JSON, J video directory, or image root with --images-only")
+    image_source = parser.add_mutually_exclusive_group()
+    image_source.add_argument("--image-directory", type=Path, help="SignAlphaSet J image root for mixed training")
+    image_source.add_argument("--images-only", action="store_true", help="Build J using only the positional image root")
+    parser.add_argument("--image-fps", type=float, help="FPS used to extract the image frames")
     parser.add_argument("output", type=Path, help="Output template archive (.npz)")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--target-frames", type=int, default=DEFAULT_TARGET_FRAMES)
@@ -349,10 +446,21 @@ def main(argv=None):
     args = parser.parse_args(argv)
     report_path = args.report or args.output.with_suffix(".report.json")
     try:
-        build_template_archive(
-            args.manifest, args.output, report_path=report_path,
-            target_frames=args.target_frames, positive_quantile=args.positive_quantile,
-        )
+        if args.images_only or args.image_directory is not None:
+            build_reference_template_from_directory(
+                None if args.images_only else args.manifest,
+                args.output, "J", report_path=report_path,
+                target_frames=args.target_frames,
+                image_directory=args.manifest if args.images_only else args.image_directory,
+                image_fps=args.image_fps,
+            )
+        else:
+            if args.image_fps is not None:
+                parser.error("--image-fps requires --image-directory or --images-only")
+            build_template_archive(
+                args.manifest, args.output, report_path=report_path,
+                target_frames=args.target_frames, positive_quantile=args.positive_quantile,
+            )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Saved {args.output} and {report_path}")

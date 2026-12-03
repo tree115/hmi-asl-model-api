@@ -119,47 +119,100 @@ FEATURES_V2 = {
     for index in range(FEATURE_COUNT_V2)
 }
 _HAND_POINTS = (
-    "wrist", "thumb_cmc", "thumb_mcp", "thumb_ip", "thumb_tip",
-    "index_mcp", "index_pip", "index_dip", "index_tip",
-    "middle_mcp", "middle_pip", "middle_dip", "middle_tip",
-    "ring_mcp", "ring_pip", "ring_dip", "ring_tip",
-    "pinky_mcp", "pinky_pip", "pinky_dip", "pinky_tip",
+    "wrist",
+    "thumb_cmc",
+    "thumb_mcp",
+    "thumb_ip",
+    "thumb_tip",
+    "index_mcp",
+    "index_pip",
+    "index_dip",
+    "index_tip",
+    "middle_mcp",
+    "middle_pip",
+    "middle_dip",
+    "middle_tip",
+    "ring_mcp",
+    "ring_pip",
+    "ring_dip",
+    "ring_tip",
+    "pinky_mcp",
+    "pinky_pip",
+    "pinky_dip",
+    "pinky_tip",
 )
-_POSE_POINTS = ("nose", "left_eye", "right_eye", "left_ear", "right_ear",
-                "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
-                "left_wrist", "right_wrist")
+_POSE_POINTS = (
+    "nose",
+    "left_eye",
+    "right_eye",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+)
 _position_names = []
 for _side in ("dominant", "other"):
-    _position_names.extend(f"{_side}_{point}_{axis}" for point in _HAND_POINTS for axis in ("x", "y"))
-_position_names.extend(f"pose_{point}_{axis}" for point in _POSE_POINTS for axis in ("x", "y"))
-_position_names.extend(f"lip_{point}_{axis}" for point in range(40) for axis in ("x", "y"))
+    _position_names.extend(
+        f"{_side}_{point}_{axis}" for point in _HAND_POINTS for axis in ("x", "y")
+    )
+_position_names.extend(
+    f"pose_{point}_{axis}" for point in _POSE_POINTS for axis in ("x", "y")
+)
+_position_names.extend(
+    f"lip_{point}_{axis}" for point in range(40) for axis in ("x", "y")
+)
 for _index, _name in enumerate(_position_names):
     FEATURES_V2[_index] = {"feature": _name, "unit": "normalized"}
-for _side, _block in (("dominant", _V2_LAYOUT.dominant_local), ("other", _V2_LAYOUT.other_local)):
+for _side, _block in (
+    ("dominant", _V2_LAYOUT.dominant_local),
+    ("other", _V2_LAYOUT.other_local),
+):
     for _offset, _name in enumerate(
-        f"{_side}_{point}_{axis}_local"
-        for point in _HAND_POINTS
-        for axis in ("x", "y")
+        f"{_side}_{point}_{axis}_local" for point in _HAND_POINTS for axis in ("x", "y")
     ):
         FEATURES_V2[_block.start + _offset] = {"feature": _name, "unit": "normalized"}
 for _offset, _name in enumerate(_position_names):
     FEATURES_V2[_V2_LAYOUT.velocity.start + _offset] = {
-        "feature": f"velocity_{_name}", "unit": "normalized_per_frame"
+        "feature": f"velocity_{_name}",
+        "unit": "normalized_per_frame",
     }
-for _index, _name in enumerate((
-    "dominant_elbow_angle", "dominant_forearm_x", "dominant_forearm_y",
-    "other_elbow_angle", "other_forearm_x", "other_forearm_y",
-), start=V2_ARM_START):
+for _index, _name in enumerate(
+    (
+        "dominant_elbow_angle",
+        "dominant_forearm_x",
+        "dominant_forearm_y",
+        "other_elbow_angle",
+        "other_forearm_x",
+        "other_forearm_y",
+    ),
+    start=V2_ARM_START,
+):
     FEATURES_V2[_index] = {"feature": _name, "unit": "normalized"}
-_presence_names = ("dominant_hand_present", "other_hand_present", "pose_present", "lips_present")
+_presence_names = (
+    "dominant_hand_present",
+    "other_hand_present",
+    "pose_present",
+    "lips_present",
+)
 for _offset, _name in enumerate(_presence_names):
-    FEATURES_V2[_V2_LAYOUT.presence.start + _offset] = {"feature": _name, "unit": "boolean"}
+    FEATURES_V2[_V2_LAYOUT.presence.start + _offset] = {
+        "feature": _name,
+        "unit": "boolean",
+    }
 _V2_EXTRA_NAMES = (
-    *(f"{side}_{feature}" for side in ("dominant", "other") for feature in (
-        "elbow_angle",
-        "forearm_x",
-        "forearm_y",
-    )),
+    *(
+        f"{side}_{feature}"
+        for side in ("dominant", "other")
+        for feature in (
+            "elbow_angle",
+            "forearm_x",
+            "forearm_y",
+        )
+    ),
     *(
         f"{side}_{feature}"
         for side in ("dominant", "other")
@@ -203,11 +256,20 @@ for index, name in enumerate(_V2_EXTRA_NAMES, start=_V2_LAYOUT.sequence_dim):
 if len(_V2_EXTRA_NAMES) != FEATURE_COUNT_V2 - _V2_LAYOUT.sequence_dim:
     raise RuntimeError("v2 feature metadata does not match the feature layout")
 _v2_group_indices = np.concatenate(tuple(GROUPS_V2.values()))
-if len(_v2_group_indices) + (_V2_LAYOUT.presence.stop - _V2_LAYOUT.presence.start) + 6 != FEATURE_COUNT_V2:
-    raise RuntimeError("v2 feature groups and quality features do not cover the feature layout")
+if (
+    len(_v2_group_indices) + (_V2_LAYOUT.presence.stop - _V2_LAYOUT.presence.start) + 6
+    != FEATURE_COUNT_V2
+):
+    raise RuntimeError(
+        "v2 feature groups and quality features do not cover the feature layout"
+    )
 
-QUALITY_INDICES_V2 = np.concatenate((np.arange(_V2_LAYOUT.presence.start, _V2_LAYOUT.presence.stop),
-                                     np.arange(V2_MASK_START, V2_MASK_START + 6)))
+QUALITY_INDICES_V2 = np.concatenate(
+    (
+        np.arange(_V2_LAYOUT.presence.start, _V2_LAYOUT.presence.stop),
+        np.arange(V2_MASK_START, V2_MASK_START + 6),
+    )
+)
 
 _FEATURE_COUNTS = {
     SCHEMA_VERSION: FEATURE_COUNT,
@@ -371,7 +433,11 @@ def load_templates(path):
                     raise ValueError(f"Invalid {key} in template")
                 if dtype == np.integer:
                     counts = templates.get("sample_counts")
-                    limit = counts.reshape((-1,) + (1,) * (values.ndim - 1)) if counts is not None else 0
+                    limit = (
+                        counts.reshape((-1,) + (1,) * (values.ndim - 1))
+                        if counts is not None
+                        else 0
+                    )
                     if (values < 0).any() or (values > limit).any():
                         raise ValueError(f"Invalid {key} in template")
                 templates[key] = values
@@ -397,7 +463,9 @@ def _feature_validity(sequence, supplied=None):
     if supplied is not None:
         valid = np.asarray(supplied)
         if valid.shape != sequence.shape or valid.dtype != bool:
-            raise ValueError("feature_validity must be a boolean matrix shaped like features")
+            raise ValueError(
+                "feature_validity must be a boolean matrix shaped like features"
+            )
         valid = valid.copy()
         valid[:, QUALITY_INDICES_V2] = False
         return valid
@@ -415,13 +483,13 @@ def _feature_validity(sequence, supplied=None):
     for hand, local in enumerate((_V2_LAYOUT.dominant_local, _V2_LAYOUT.other_local)):
         valid[:, local] = presence[:, hand, None]
         start = V2_ARM_START + 3 * hand
-        valid[:, start:start + 3] = flags[:, hand + 2, None]
+        valid[:, start : start + 3] = flags[:, hand + 2, None]
         start = V2_HANDSHAPE_START + 8 * hand
-        valid[:, start:start + 8] = presence[:, hand, None]
+        valid[:, start : start + 8] = presence[:, hand, None]
         start = V2_LOCAL_TIPS_START + 10 * hand
-        valid[:, start:start + 10] = flags[:, hand, None]
+        valid[:, start : start + 10] = flags[:, hand, None]
         start = V2_FACE_START + 20 * hand
-        valid[:, start:start + 20] = (flags[:, 5] & presence[:, hand])[:, None]
+        valid[:, start : start + 20] = (flags[:, 5] & presence[:, hand])[:, None]
     valid[:, V2_BILATERAL_START:V2_FACE_START] = flags[:, 4, None]
     return valid
 
@@ -446,9 +514,15 @@ def _dtw_path(sequence, reference, scale, query_valid=None, reference_valid=None
             if query_valid is None:
                 local = float(np.mean(np.minimum(delta * delta, 16.0)))
             else:
-                common, enough = _dtw_overlap(query_valid[i - 1], reference_valid[j - 1])
+                common, enough = _dtw_overlap(
+                    query_valid[i - 1], reference_valid[j - 1]
+                )
                 # Keep a path across short gaps without rewarding low-support pairs.
-                local = float(np.mean(np.minimum(delta[common] ** 2, 16.0))) if enough else 16.0
+                local = (
+                    float(np.mean(np.minimum(delta[common] ** 2, 16.0)))
+                    if enough
+                    else 16.0
+                )
             options = (costs[i - 1, j - 1], costs[i - 1, j], costs[i, j - 1])
             step = int(np.argmin(options))
             costs[i, j] = local + options[step]
@@ -487,7 +561,9 @@ Tạo chuỗi mới aligned có cùng số frame và cấu trúc với template.
 
 
 # dựa vào dtw ghép ở trên, đưa chuỗi đầu vào về cùng cấu trúc thời gian với template
-def _align_observations(sequence, reference, scale, query_valid, reference_valid, *, training=False):
+def _align_observations(
+    sequence, reference, scale, query_valid, reference_valid, *, training=False
+):
     path, distance = _dtw_path(sequence, reference, scale, query_valid, reference_valid)
     totals = np.zeros_like(reference, dtype=float)
     counts = np.zeros_like(reference, dtype=int)
@@ -517,7 +593,7 @@ def _align_to_template(sequence, reference, scale):
 # tính toán các đặc trưng chuyển động từ chuỗi đầu vào
 def _movement_validity(validity):
     wrist = _V2_LAYOUT.velocity.start
-    return validity[1:, wrist:wrist + 2].all(axis=1)
+    return validity[1:, wrist : wrist + 2].all(axis=1)
 
 
 def _column_coverage(validity):
@@ -610,7 +686,9 @@ def _extract_sample_input(
             raise ValueError("duration_seconds phải hữu hạn và không âm")
     if movement_features is None:
         movement_features = _sequence_movement(
-            sequence, schema_version, duration_seconds,
+            sequence,
+            schema_version,
+            duration_seconds,
             validity,
         )
     movement_features = np.asarray(movement_features, dtype=float)
@@ -666,18 +744,24 @@ def _annotate_deviation(deviation):
     delta = deviation["actual"] - deviation["reference"]
     z_abs = abs(deviation["z_score"])
     deviation["direction"] = "higher" if delta > 0 else "lower" if delta < 0 else "same"
-    deviation["severity"] = "minor" if z_abs < 3 else "moderate" if z_abs < 5 else "major"
+    deviation["severity"] = (
+        "minor" if z_abs < 3 else "moderate" if z_abs < 5 else "major"
+    )
     return deviation
 
 
-def _top_temporal_deviations(z, actual, reference, feature_indices, names, feature_metadata, top_k):
+def _top_temporal_deviations(
+    z, actual, reference, feature_indices, names, feature_metadata, top_k
+):
     candidates_by_feature = {}
     for time_index, local_feature in np.argwhere(np.abs(z) > 2):
         deviation = _temporal_deviation(
-            z[time_index:time_index + 1, local_feature:local_feature + 1],
-            actual[time_index:time_index + 1, local_feature:local_feature + 1],
-            reference[time_index:time_index + 1, local_feature:local_feature + 1],
-            [feature_indices[local_feature]], names, feature_metadata,
+            z[time_index : time_index + 1, local_feature : local_feature + 1],
+            actual[time_index : time_index + 1, local_feature : local_feature + 1],
+            reference[time_index : time_index + 1, local_feature : local_feature + 1],
+            [feature_indices[local_feature]],
+            names,
+            feature_metadata,
         )
         deviation["time_step"] = int(time_index)
         deviation = _annotate_deviation(deviation)
@@ -708,14 +792,22 @@ def _quality_report(sequence, schema_version, source_flags=None):
     flags = sequence[:, list(quality_names.values())] > 0.5
     if source_flags is not None:
         flags = np.asarray(source_flags)
-        if flags.ndim != 2 or not len(flags) or flags.shape[1] != len(quality_names) or flags.dtype != bool:
+        if (
+            flags.ndim != 2
+            or not len(flags)
+            or flags.shape[1] != len(quality_names)
+            or flags.dtype != bool
+        ):
             raise ValueError("Invalid source_quality_flags")
     coverage = {
         name: round(float(value), 3)
         for name, value in zip(quality_names, flags.mean(axis=0))
     }
-    warnings = [{"code": "low_tracking_coverage", "feature": name, "coverage": value}
-                for name, value in coverage.items() if value < MIN_COVERAGE]
+    warnings = [
+        {"code": "low_tracking_coverage", "feature": name, "coverage": value}
+        for name, value in coverage.items()
+        if value < MIN_COVERAGE
+    ]
     return {"coverage": coverage, "warnings": warnings}
 
 
@@ -734,9 +826,14 @@ def _empty_detection(use, sequence, schema_version, top_k, reason="no_hand"):
         "missing_required_components": missing,
         "quality": _quality_report(sequence, schema_version),
         "deviation_policy": {
-            "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
+            "selection": "largest_absolute_z_score",
+            "threshold_abs_z": 2.0,
             "max_items_per_component": top_k,
-            "severity_thresholds": {"minor": "2 < |z| < 3", "moderate": "3 <= |z| < 5", "major": "|z| >= 5"},
+            "severity_thresholds": {
+                "minor": "2 < |z| < 3",
+                "moderate": "3 <= |z| < 5",
+                "major": "|z| >= 5",
+            },
             "distinct_features_only": True,
         },
     }
@@ -800,13 +897,13 @@ def detect_errors(
             _V2_LAYOUT.presence.start + 1,
         )
         has_hand = bool((sequence[:, presence_indices] > 0.5).any())
-    if (
-        sequence.shape[0] == 0
-        or not np.isfinite(sequence).all()
-        or not has_hand
-    ):
+    if sequence.shape[0] == 0 or not np.isfinite(sequence).all() or not has_hand:
         return _empty_detection(use, sequence, schema_version, top_k)
-    if schema_version == SCHEMA_VERSION and "duration" in use and duration_seconds is None:
+    if (
+        schema_version == SCHEMA_VERSION
+        and "duration" in use
+        and duration_seconds is None
+    ):
         raise ValueError("duration_seconds cần có khi chấm nhóm duration")
     if schema_version == SCHEMA_VERSION and not np.isfinite(movement_features).all():
         return _empty_detection(use, sequence, schema_version, top_k)
@@ -820,22 +917,45 @@ def detect_errors(
     missing = []
     dtw_distance = None
     if schema_version == SCHEMA_VERSION_V2:
-        sample_valid = _feature_validity(sequence, x.get("feature_validity") if isinstance(x, Mapping) else None)
-        source_valid = np.asarray(x.get("source_feature_validity", sample_valid) if isinstance(x, Mapping) else sample_valid)
-        if source_valid.ndim != 2 or source_valid.shape[1] != sequence.shape[1] or source_valid.dtype != bool or not len(source_valid):
+        sample_valid = _feature_validity(
+            sequence, x.get("feature_validity") if isinstance(x, Mapping) else None
+        )
+        source_valid = np.asarray(
+            x.get("source_feature_validity", sample_valid)
+            if isinstance(x, Mapping)
+            else sample_valid
+        )
+        if (
+            source_valid.ndim != 2
+            or source_valid.shape[1] != sequence.shape[1]
+            or source_valid.dtype != bool
+            or not len(source_valid)
+        ):
             raise ValueError("Invalid source_feature_validity")
         source_coverage = _column_coverage(source_valid)
         template_has_validity = all(
-            key in templates for key in ("sample_counts", "valid_counts", "required_features", "movement_valid_counts")
+            key in templates
+            for key in (
+                "sample_counts",
+                "valid_counts",
+                "required_features",
+                "movement_valid_counts",
+            )
         )
         if template_has_validity:
             sample_count = int(templates["sample_counts"][label_index])
             # Require multiple observations whenever multiple reference clips exist.
             minimum = max(min(2, sample_count), int(np.ceil(sample_count * 0.5)), 1)
             required = templates["required_features"][label_index]
-            reference_valid = (templates["valid_counts"][label_index] >= minimum) & required
+            reference_valid = (
+                templates["valid_counts"][label_index] >= minimum
+            ) & required
             aligned, aligned_valid, distance = _align_observations(
-                sequence, reference, alignment_scale, sample_valid & required, reference_valid
+                sequence,
+                reference,
+                alignment_scale,
+                sample_valid & required,
+                reference_valid,
             )
             if aligned_valid.any():
                 dtw_distance = distance
@@ -844,20 +964,28 @@ def detect_errors(
             aligned_coverage = _column_coverage(aligned_valid)
     else:
         aligned, dtw_distance = _align_to_template(sequence, reference, alignment_scale)
-        z = (aligned - reference) / std  # Tính Z-score cho từng đặc trưng tại từng frame.
+        z = (
+            aligned - reference
+        ) / std  # Tính Z-score cho từng đặc trưng tại từng frame.
     result = {
         "components": {},
         "dtw_distance": round(dtw_distance, 4) if dtw_distance is not None else None,
         "required_components": list(use),
         "missing_required_components": missing,
         "quality": _quality_report(
-            sequence, schema_version,
+            sequence,
+            schema_version,
             x.get("source_quality_flags") if isinstance(x, Mapping) else None,
         ),
         "deviation_policy": {
-            "selection": "largest_absolute_z_score", "threshold_abs_z": 2.0,
+            "selection": "largest_absolute_z_score",
+            "threshold_abs_z": 2.0,
             "max_items_per_component": top_k,
-            "severity_thresholds": {"minor": "2 < |z| < 3", "moderate": "3 <= |z| < 5", "major": "|z| >= 5"},
+            "severity_thresholds": {
+                "minor": "2 < |z| < 3",
+                "moderate": "3 <= |z| < 5",
+                "major": "|z| >= 5",
+            },
             "distinct_features_only": True,
         },
     }
@@ -875,14 +1003,18 @@ def detect_errors(
             z_duration = (duration_seconds - mean) / std_duration
             deviation = []
             if abs(z_duration) > 2:
-                deviation.append(_annotate_deviation({
-                        "feature": "duration",
-                        "reference": round(mean, 4),
-                        "actual": round(duration_seconds, 4),
-                        "delta": round(duration_seconds - mean, 4),
-                        "unit": "seconds",
-                        "z_score": round(float(z_duration), 2),
-                    }))
+                deviation.append(
+                    _annotate_deviation(
+                        {
+                            "feature": "duration",
+                            "reference": round(mean, 4),
+                            "actual": round(duration_seconds, 4),
+                            "delta": round(duration_seconds - mean, 4),
+                            "unit": "seconds",
+                            "z_score": round(float(z_duration), 2),
+                        }
+                    )
+                )
             result["components"][group] = {
                 "score": round(float(_score(np.asarray([z_duration]))), 1),
                 "deviations": deviation,
@@ -893,11 +1025,15 @@ def detect_errors(
         include_global_movement = group == "movement"
         if schema_version == SCHEMA_VERSION_V2:
             if not template_has_validity:
-                missing.append(_missing_component(group, "template_validity_unavailable"))
+                missing.append(
+                    _missing_component(group, "template_validity_unavailable")
+                )
                 continue
             required_indices = indices[required[indices]]
             if not required_indices.size:
-                missing.append(_missing_component(group, "insufficient_template_coverage"))
+                missing.append(
+                    _missing_component(group, "insufficient_template_coverage")
+                )
                 continue
             checks = (
                 ("insufficient_template_coverage", reference_coverage),
@@ -905,38 +1041,56 @@ def detect_errors(
                 ("insufficient_aligned_coverage", aligned_coverage),
             )
             issue = next(
-                ((reason, coverage) for reason, coverage in checks
-                 if (coverage[required_indices] < MIN_COVERAGE).any()),
+                (
+                    (reason, coverage)
+                    for reason, coverage in checks
+                    if (coverage[required_indices] < MIN_COVERAGE).any()
+                ),
                 None,
             )
             if issue is not None:
                 reason, coverage = issue
                 affected = required_indices[coverage[required_indices] < MIN_COVERAGE]
-                missing.append(_missing_component(
-                    group, reason, minimum_coverage=MIN_COVERAGE,
-                    coverage=round(float(coverage[required_indices].min()), 4),
-                    missing_features=[feature_metadata[i]["feature"] for i in affected],
-                ))
+                missing.append(
+                    _missing_component(
+                        group,
+                        reason,
+                        minimum_coverage=MIN_COVERAGE,
+                        coverage=round(float(coverage[required_indices].min()), 4),
+                        missing_features=[
+                            feature_metadata[i]["feature"] for i in affected
+                        ],
+                    )
+                )
                 continue
             if group == "movement":
                 transitions = source_valid[1:, required_indices]
                 allowed_gap = int(np.ceil(len(transitions) * MAX_MOVEMENT_GAP))
                 affected = [
-                    i for i in required_indices
+                    i
+                    for i in required_indices
                     if _longest_missing_run(source_valid[1:, i]) > allowed_gap
                 ]
                 if affected:
-                    missing.append(_missing_component(
-                        group, "movement_tracking_gap", maximum_gap_frames=allowed_gap,
-                        missing_features=[feature_metadata[i]["feature"] for i in affected],
-                    ))
+                    missing.append(
+                        _missing_component(
+                            group,
+                            "movement_tracking_gap",
+                            maximum_gap_frames=allowed_gap,
+                            missing_features=[
+                                feature_metadata[i]["feature"] for i in affected
+                            ],
+                        )
+                    )
                     continue
                 include_global_movement = (
                     duration_seconds is not None
                     and _movement_validity(source_valid).all()
                     and _movement_validity(sample_valid).all()
                     and np.isfinite(movement_features).all()
-                    and (templates["movement_valid_counts"][label_index] >= minimum).all()
+                    and (
+                        templates["movement_valid_counts"][label_index] >= minimum
+                    ).all()
                 )
             indices = required_indices
         group_z = z[:, indices]
@@ -950,40 +1104,56 @@ def detect_errors(
             )
             movement_z = (movement_features - movement_mean) / movement_std
             group_score = _score(np.concatenate([scored_z, movement_z]))
-            deviations.extend(_top_temporal_deviations(
-                group_z, aligned[:, indices], reference[:, indices], indices,
-                names, feature_metadata, top_k,
-            ))
+            deviations.extend(
+                _top_temporal_deviations(
+                    group_z,
+                    aligned[:, indices],
+                    reference[:, indices],
+                    indices,
+                    names,
+                    feature_metadata,
+                    top_k,
+                )
+            )
             for movement_index in np.flatnonzero(np.abs(movement_z) > 2):
                 metadata = movement_metadata[movement_index]
                 scale = metadata.get("scale", 1.0)
-                deviations.append(_annotate_deviation({
-                        "feature": metadata["feature"],
-                        "reference": round(
-                            float(movement_mean[movement_index] * scale), 4
-                        ),
-                        "actual": round(
-                            float(movement_features[movement_index] * scale), 4
-                        ),
-                        "delta": round(
-                            float(
-                                (
-                                    movement_features[movement_index]
-                                    - movement_mean[movement_index]
-                                )
-                                * scale
+                deviations.append(
+                    _annotate_deviation(
+                        {
+                            "feature": metadata["feature"],
+                            "reference": round(
+                                float(movement_mean[movement_index] * scale), 4
                             ),
-                            4,
-                        ),
-                        "unit": metadata["unit"],
-                        "z_score": round(float(movement_z[movement_index]), 2),
-                    }))
+                            "actual": round(
+                                float(movement_features[movement_index] * scale), 4
+                            ),
+                            "delta": round(
+                                float(
+                                    (
+                                        movement_features[movement_index]
+                                        - movement_mean[movement_index]
+                                    )
+                                    * scale
+                                ),
+                                4,
+                            ),
+                            "unit": metadata["unit"],
+                            "z_score": round(float(movement_z[movement_index]), 2),
+                        }
+                    )
+                )
             deviations.sort(key=lambda item: abs(item["z_score"]), reverse=True)
             deviations = deviations[:top_k]
         else:
             deviations = _top_temporal_deviations(
-                group_z, aligned[:, indices], reference[:, indices], indices,
-                names, feature_metadata, top_k,
+                group_z,
+                aligned[:, indices],
+                reference[:, indices],
+                indices,
+                names,
+                feature_metadata,
+                top_k,
             )
         result["components"][group] = {
             "score": round(float(group_score), 1),

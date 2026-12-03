@@ -1,11 +1,9 @@
-"""Build HELLO templates from dataset videos and score the published replay."""
+"""Build HELLO templates from all usable dataset videos and score the replay."""
 
 import json
 import sys
 from pathlib import Path
 
-import cv2
-import mediapipe as mp
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,14 +18,16 @@ from errors.error_detection_dynamic import (
 )
 from errors.feature_sample import (
     InsufficientHandDataError,
-    build_popsign_templates,
+    build_dynamic_templates,
     make_feature_sample,
     save_templates,
 )
+from features.landmark_extraction import extract_video_landmarks
 
 VIDEO_DIR = ROOT / "dataset" / "popsign" / "hello"
-REPLAY_PATH = ROOT / "integration" / "gesturesign_hello_replay.json"
-OUTPUT_PATH = Path(__file__).resolve().parent / "popsign_hello_error_detection.json"
+TEST_VIDEO_DIR = VIDEO_DIR.with_name("hello_test")
+TEST_VIDEO_INDEX = 6  # Select one video from the sorted list, starting at 0.
+TEST_OUTPUT_DIR = Path(__file__).resolve().parent / "hello_test_output"
 TEMPLATE_PATH = Path(__file__).resolve().parent / "popsign_hello_template_v2.npz"
 TEMPLATE_METADATA_PATH = (
     Path(__file__).resolve().parent / "popsign_hello_template_metadata.json"
@@ -41,9 +41,7 @@ REPETITIONS_PATH = POPSIGN_CLIPS_PATH
 REPETITIONS_METADATA_PATH = POPSIGN_CLIPS_METADATA_PATH
 TARGET_FRAMES = 32
 TARGET_LABEL = "HELLO"
-TEMPLATE_METHOD = "popsign_signer_split_v1"
-VALIDATION_SIGNERS = ("4a.7007", "4a.8012")
-RANDOM_SEED = 42
+TEMPLATE_METHOD = "popsign_all_clips_v1"
 POPSIGN_PREPROCESS_OPTIONS = {
     "max_gap": 8,
     "motion_threshold": 0.1,
@@ -51,89 +49,135 @@ POPSIGN_PREPROCESS_OPTIONS = {
 }
 
 
-def _copy_landmarks(destination, source, start, count):
-    if source is None:
-        return
-    if len(source.landmark) != count:
-        raise ValueError(
-            f"Expected {count} landmarks at offset {start}, "
-            f"received {len(source.landmark)}"
-        )
-    for index, point in enumerate(source.landmark):
-        destination[start + index] = (point.x, point.y, point.z)
+REPLAY_LANDMARK_GROUPS = (
+    ("face", lm.FACE_START, lm.N_FACE),
+    ("left_hand", lm.LEFT_HAND_START, lm.N_HAND),
+    ("pose", lm.POSE_START, lm.N_POSE),
+    ("right_hand", lm.RIGHT_HAND_START, lm.N_HAND),
+)
 
 
-def _extract_video_landmarks(video_path):
-    capture = cv2.VideoCapture(str(video_path))
-    if not capture.isOpened():
-        capture.release()
-        raise OSError(f"Could not open video: {video_path}")
+def _save_video_replay(video_path, replay_path):
+    frames, fps, width, height = extract_video_landmarks(video_path)
+    samples = []
+    for frame in frames:
+        sample = {}
+        for group, start, count in REPLAY_LANDMARK_GROUPS:
+            points = frame[start : start + count]
+            valid = np.isfinite(points).all(axis=1)
+            sample[group] = (
+                [
+                    point.tolist() if detected else None
+                    for point, detected in zip(points, valid)
+                ]
+                if valid.any()
+                else None
+            )
+        samples.append(sample)
 
-    width = float(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
-    height = float(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    fps = float(capture.get(cv2.CAP_PROP_FPS))
-    if not np.isfinite(width) or width <= 0 or not np.isfinite(height) or height <= 0:
-        capture.release()
-        raise ValueError(f"Invalid video dimensions for {video_path}")
-    if not np.isfinite(fps) or fps <= 0:
-        capture.release()
-        raise ValueError(f"Invalid video FPS for {video_path}")
-
-    frames = []
-    try:
-        with mp.solutions.holistic.Holistic(model_complexity=2) as holistic:
-            while True:
-                success, image = capture.read()
-                if not success:
-                    break
-
-                rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-                result = holistic.process(rgb_image)
-                frame = np.full((lm.N_POINTS, 3), np.nan, dtype=np.float32)
-                _copy_landmarks(frame, result.face_landmarks, lm.FACE_START, lm.N_FACE)
-                _copy_landmarks(
-                    frame, result.left_hand_landmarks, lm.LEFT_HAND_START, lm.N_HAND
-                )
-                _copy_landmarks(
-                    frame, result.pose_landmarks, lm.POSE_START, lm.N_POSE
-                )
-                _copy_landmarks(
-                    frame, result.right_hand_landmarks, lm.RIGHT_HAND_START, lm.N_HAND
-                )
-                frames.append(frame)
-    finally:
-        capture.release()
-
-    if not frames:
-        raise ValueError(f"No frames were decoded from {video_path}")
-    return np.stack(frames), fps, width, height
+    replay = {
+        "client_attempt_id": video_path.stem,
+        "source_video": video_path.relative_to(ROOT).as_posix(),
+        "target_label": TARGET_LABEL,
+        "fps": fps,
+        "image_width": width,
+        "image_height": height,
+        "frames": samples,
+    }
+    replay_path.parent.mkdir(parents=True, exist_ok=True)
+    replay_path.write_text(json.dumps(replay, allow_nan=False) + "\n", encoding="utf-8")
 
 
 def _replay_landmarks(replay):
+    if not isinstance(replay, dict):
+        raise ValueError("Replay JSON must contain a JSON object")
+
     points = replay.get("points")
     clips = replay.get("clips")
-    if not isinstance(points, list) or not isinstance(clips, list) or not clips:
-        raise ValueError("Replay JSON must contain a points list and at least one clip")
+    if isinstance(points, list) and isinstance(clips, list) and clips:
+        clip = clips[0]
+        if not isinstance(clip, dict):
+            raise ValueError("Replay clip must be an object")
+        samples = clip.get("frames")
+        if not isinstance(samples, list) or not samples:
+            raise ValueError("Replay clip must contain at least one frame")
 
-    clip = clips[0]
-    samples = clip.get("frames")
+        frames = []
+        for frame_index, sample in enumerate(samples):
+            if not isinstance(sample, list) or len(sample) != len(points) * 2:
+                value_count = len(sample) if isinstance(sample, list) else "invalid"
+                raise ValueError(
+                    f"Replay frame {frame_index} has {value_count} values; "
+                    f"expected {len(points) * 2}"
+                )
+            frame = np.full((lm.N_POINTS, 3), np.nan, dtype=np.float32)
+            for point_index, (x, y) in zip(points, zip(sample[::2], sample[1::2])):
+                if (
+                    not isinstance(point_index, int)
+                    or not 0 <= point_index < lm.N_POINTS
+                ):
+                    raise ValueError(
+                        f"Replay contains invalid landmark index: {point_index}"
+                    )
+                if x is not None and y is not None:
+                    frame[point_index] = (float(x), float(y), 0.0)
+            frames.append(frame)
+        return np.stack(frames), clip
+
+    samples = replay.get("frames")
     if not isinstance(samples, list) or not samples:
-        raise ValueError("Replay clip must contain at least one frame")
+        raise ValueError(
+            "Replay JSON must contain either points and clips or word-request frames"
+        )
+
+    fps = replay.get("fps")
+    label = replay.get("target_label")
+    if (
+        isinstance(fps, bool)
+        or not isinstance(fps, (int, float))
+        or not np.isfinite(fps)
+        or fps <= 0
+    ):
+        raise ValueError("Word replay must contain a positive finite fps")
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("Word replay must contain a non-empty target_label")
 
     frames = []
     for frame_index, sample in enumerate(samples):
-        if len(sample) != len(points) * 2:
-            raise ValueError(
-                f"Replay frame {frame_index} has {len(sample)} values; "
-                f"expected {len(points) * 2}"
-            )
+        if not isinstance(sample, dict):
+            raise ValueError(f"Word replay frame {frame_index} must be an object")
         frame = np.full((lm.N_POINTS, 3), np.nan, dtype=np.float32)
-        for point_index, (x, y) in zip(points, zip(sample[::2], sample[1::2])):
-            if not isinstance(point_index, int) or not 0 <= point_index < lm.N_POINTS:
-                raise ValueError(f"Replay contains invalid landmark index: {point_index}")
-            if x is not None and y is not None:
-                frame[point_index] = (float(x), float(y), 0.0)
+        for group, start, count in REPLAY_LANDMARK_GROUPS:
+            landmarks = sample.get(group)
+            if landmarks is None:
+                continue
+            if not isinstance(landmarks, list) or len(landmarks) != count:
+                raise ValueError(
+                    f"Word replay frame {frame_index} {group} must contain "
+                    f"{count} landmarks"
+                )
+            for point_index, point in enumerate(landmarks):
+                if point is None:
+                    continue
+                if not isinstance(point, (list, tuple)) or len(point) != 3:
+                    raise ValueError(
+                        f"Word replay frame {frame_index} {group}[{point_index}] "
+                        "must be null or an [x, y, z] coordinate"
+                    )
+                coordinates = np.asarray(point, dtype=np.float32)
+                if not np.isfinite(coordinates).all():
+                    raise ValueError(
+                        f"Word replay frame {frame_index} {group}[{point_index}] "
+                        "contains a non-finite coordinate"
+                    )
+                frame[start + point_index] = coordinates
         frames.append(frame)
+
+    clip = {
+        "id": replay.get("client_attempt_id", "word_request"),
+        "sign": label,
+        "fps": float(fps),
+    }
     return np.stack(frames), clip
 
 
@@ -157,7 +201,9 @@ def _detect_sample(sample, templates):
     core_weights = {group: WEIGHTS_V2[group] for group in core_groups}
     core_score_values = [components[group]["score"] for group in core_groups]
     core_score = (
-        round(float(np.average(core_score_values, weights=list(core_weights.values()))), 1)
+        round(
+            float(np.average(core_score_values, weights=list(core_weights.values()))), 1
+        )
         if all(value is not None for value in core_score_values)
         else None
     )
@@ -182,16 +228,18 @@ def _detect_sample(sample, templates):
         "quality": {
             **detection["quality"],
             "status": (
-                "insufficient_tracking" if detection.get("errors")
-                else "partial" if detection["missing_required_components"]
-                else "usable"
+                "insufficient_tracking"
+                if detection.get("errors")
+                else "partial" if detection["missing_required_components"] else "usable"
             ),
             "image_dimensions": sample.get("image_dimensions"),
         },
     }
 
 
-def _detect_replay(frames, clip, templates, image_width, image_height):
+def _detect_replay(
+    frames, clip, templates, image_width, image_height, *, assumed_dimensions=True
+):
     sample = make_feature_sample(
         frames,
         fps=float(clip["fps"]),
@@ -206,17 +254,13 @@ def _detect_replay(frames, clip, templates, image_width, image_height):
         "width": image_width,
         "height": image_height,
         "aspect_ratio": round(float(image_width / image_height), 4),
-        "assumed": True,
+        "assumed": assumed_dimensions,
     }
     return _detect_sample(sample, templates)
 
 
 def _popsign_video_paths():
-    return sorted(
-        path
-        for path in VIDEO_DIR.glob("*.mp4")
-        if path.is_file()
-    )
+    return sorted(path for path in VIDEO_DIR.glob("*.mp4") if path.is_file())
 
 
 def _signer_id_from_path(video_path):
@@ -289,7 +333,7 @@ def _save_popsign_clips(records):
 
 
 def _save_template_metadata(
-    training_video_dimensions, video_paths, training_sample_count, validation_samples
+    video_dimensions, video_paths, template_sample_count, template_video_count
 ):
     TEMPLATE_METADATA_PATH.write_text(
         json.dumps(
@@ -297,15 +341,11 @@ def _save_template_metadata(
                 "method": TEMPLATE_METHOD,
                 "schema_version": SCHEMA_VERSION_V2,
                 "target_frames": TARGET_FRAMES,
-                "video_dimensions": _jsonable(training_video_dimensions),
+                "video_dimensions": _jsonable(video_dimensions),
                 "video_paths": [str(path.relative_to(ROOT)) for path in video_paths],
-                "validation_signers": list(VALIDATION_SIGNERS),
-                "validation_videos": [
-                    sample["source_video"] for sample in validation_samples
-                ],
-                "training_sample_count": training_sample_count,
-                "validation_sample_count": len(validation_samples),
-                "seed": RANDOM_SEED,
+                "source_video_count": len(video_paths),
+                "template_video_count": template_video_count,
+                "template_sample_count": template_sample_count,
                 "preprocess_options": POPSIGN_PREPROCESS_OPTIONS,
             },
             indent=2,
@@ -314,47 +354,6 @@ def _save_template_metadata(
         + "\n",
         encoding="utf-8",
     )
-
-
-def _load_training_dimensions(metadata):
-    dimensions = np.asarray(metadata.get("video_dimensions"), dtype=float)
-    if (
-        dimensions.ndim != 2
-        or dimensions.shape[1] != 2
-        or dimensions.shape[0] == 0
-        or not np.isfinite(dimensions).all()
-        or (dimensions <= 0).any()
-    ):
-        raise ValueError(f"Invalid video dimensions in {TEMPLATE_METADATA_PATH}")
-    return dimensions
-
-
-def _load_cached_validation_samples(template_metadata):
-    clips_metadata = json.loads(
-        POPSIGN_CLIPS_METADATA_PATH.read_text(encoding="utf-8")
-    )
-    clips = clips_metadata.get("clips")
-    if not isinstance(clips, list):
-        raise ValueError(f"Invalid clip list in {POPSIGN_CLIPS_METADATA_PATH}")
-    clips_by_path = {clip.get("video"): clip for clip in clips}
-    validation_videos = template_metadata.get("validation_videos")
-    if not isinstance(validation_videos, list) or not validation_videos:
-        raise ValueError("Template metadata has no held-out validation videos")
-
-    samples = []
-    with np.load(POPSIGN_CLIPS_PATH, allow_pickle=False) as archive:
-        for video_path in validation_videos:
-            record = clips_by_path.get(video_path)
-            if record is None:
-                raise ValueError(
-                    f"Validation video {video_path!r} is absent from clip metadata"
-                )
-            array_key = record.get("array_key")
-            if array_key not in archive.files:
-                raise ValueError(f"Clip archive has no landmark array {array_key!r}")
-            frames = archive[array_key].copy()
-            samples.append(_make_popsign_sample(frames, record))
-    return samples
 
 
 def _has_popsign_template(video_paths):
@@ -366,15 +365,11 @@ def _has_popsign_template(video_paths):
     ):
         return False
     metadata = json.loads(TEMPLATE_METADATA_PATH.read_text(encoding="utf-8"))
-    clips_metadata = json.loads(
-        POPSIGN_CLIPS_METADATA_PATH.read_text(encoding="utf-8")
-    )
+    clips_metadata = json.loads(POPSIGN_CLIPS_METADATA_PATH.read_text(encoding="utf-8"))
     return (
         metadata.get("method") == TEMPLATE_METHOD
         and metadata.get("schema_version") == SCHEMA_VERSION_V2
         and metadata.get("target_frames") == TARGET_FRAMES
-        and metadata.get("validation_signers") == list(VALIDATION_SIGNERS)
-        and metadata.get("seed") == RANDOM_SEED
         and metadata.get("preprocess_options") == POPSIGN_PREPROCESS_OPTIONS
         and metadata.get("video_paths")
         == [str(path.relative_to(ROOT)) for path in video_paths]
@@ -383,6 +378,19 @@ def _has_popsign_template(video_paths):
 
 
 def main():
+    test_videos = sorted(
+        path for path in TEST_VIDEO_DIR.glob("*.mp4") if path.is_file()
+    )
+    if not test_videos:
+        raise FileNotFoundError(f"No MP4 clips found in {TEST_VIDEO_DIR}")
+    if not 0 <= TEST_VIDEO_INDEX < len(test_videos):
+        raise ValueError(
+            f"TEST_VIDEO_INDEX must be between 0 and {len(test_videos) - 1}"
+        )
+    test_video = test_videos[TEST_VIDEO_INDEX]
+    replay_path = TEST_OUTPUT_DIR / f"{test_video.stem}.landmarks.json"
+    output_path = TEST_OUTPUT_DIR / f"{test_video.stem}.error_detection.json"
+
     video_paths = _popsign_video_paths()
     if _has_popsign_template(video_paths):
         templates = load_templates(TEMPLATE_PATH)
@@ -391,9 +399,7 @@ def main():
                 f"{TEMPLATE_PATH} must use feature schema v{SCHEMA_VERSION_V2}"
             )
         if int(templates["target_frames"]) != TARGET_FRAMES:
-            raise ValueError(
-                f"{TEMPLATE_PATH} must use target_frames={TARGET_FRAMES}"
-            )
+            raise ValueError(f"{TEMPLATE_PATH} must use target_frames={TARGET_FRAMES}")
         if TARGET_LABEL not in [str(label) for label in templates["labels"].tolist()]:
             raise ValueError(
                 f"{TEMPLATE_PATH} does not contain a {TARGET_LABEL} template"
@@ -401,14 +407,19 @@ def main():
         template_metadata = json.loads(
             TEMPLATE_METADATA_PATH.read_text(encoding="utf-8")
         )
-        validation_samples = _load_cached_validation_samples(template_metadata)
+        if int(np.asarray(templates["sample_counts"]).sum()) != int(
+            template_metadata["template_sample_count"]
+        ):
+            raise ValueError(
+                f"{TEMPLATE_PATH} sample count does not match its metadata"
+            )
     else:
         if not video_paths:
             raise FileNotFoundError(f"No PopSign MP4 clips found in {VIDEO_DIR}")
         training_samples = []
         clip_records = []
         for video_path in video_paths:
-            frames, fps, width, height = _extract_video_landmarks(video_path)
+            frames, fps, width, height = extract_video_landmarks(video_path)
             record = {
                 "array_key": f"frames_{len(clip_records):04d}",
                 "video": str(video_path.relative_to(ROOT)),
@@ -433,79 +444,54 @@ def main():
 
         # Preserve raw landmark sequences for every source clip.
         _save_popsign_clips(clip_records)
-        templates, validation_samples = build_popsign_templates(
+        templates = build_dynamic_templates(
             training_samples,
-            validation_signers=VALIDATION_SIGNERS,
             target_frames=TARGET_FRAMES,
             schema_version=SCHEMA_VERSION_V2,
-            seed=RANDOM_SEED,
         )
         save_templates(TEMPLATE_PATH, templates)
-        held_signers = set(VALIDATION_SIGNERS)
-        training_video_dimensions = [
-            (record["image_width"], record["image_height"])
-            for record in clip_records
-            if record["signer_id"] not in held_signers
+        template_video_dimensions = [
+            (record["image_width"], record["image_height"]) for record in clip_records
         ]
         _save_template_metadata(
-            training_video_dimensions,
+            template_video_dimensions,
             video_paths,
             int(np.asarray(templates["sample_counts"]).sum()),
-            validation_samples,
+            len(clip_records),
         )
         template_metadata = json.loads(
             TEMPLATE_METADATA_PATH.read_text(encoding="utf-8")
         )
 
-    training_dimensions = _load_training_dimensions(template_metadata)
-    validation_results = [
-        {
-            "source": sample["source_video"],
-            "signer_id": sample["signer_id"],
-            "scenario": "held_out_validation",
-            "error_detection": _detect_sample(sample, templates),
-        }
-        for sample in validation_samples
-    ]
-    replay = json.loads(REPLAY_PATH.read_text(encoding="utf-8-sig"))
+    _save_video_replay(test_video, replay_path)
+    replay = json.loads(replay_path.read_text(encoding="utf-8"))
     replay_frames, clip = _replay_landmarks(replay)
-    median_width, median_height = np.median(training_dimensions, axis=0)
     output = {
         "template": str(TEMPLATE_PATH.relative_to(ROOT)),
-        "split": {
-            "training_sample_count": template_metadata["training_sample_count"],
-            "validation_sample_count": len(validation_results),
-            "validation_signers": list(VALIDATION_SIGNERS),
-            "seed": RANDOM_SEED,
+        "template_summary": {
+            "source_video_count": template_metadata["source_video_count"],
+            "template_video_count": template_metadata["template_video_count"],
+            "template_sample_count": template_metadata["template_sample_count"],
         },
-        "validation": validation_results,
         "replay": [
             {
-                "source": str(REPLAY_PATH.relative_to(ROOT)),
-                "signer_id": clip.get("signer_id"),
-                "clip_id": clip.get("id"),
-                "scenario": "square_aspect_assumption",
-                "error_detection": _detect_replay(
-                    replay_frames, clip, templates, 1.0, 1.0
-                ),
-            },
-            {
-                "source": str(REPLAY_PATH.relative_to(ROOT)),
-                "signer_id": clip.get("signer_id"),
-                "clip_id": clip.get("id"),
-                "scenario": "median_training_video_dimensions",
+                "source": replay_path.relative_to(ROOT).as_posix(),
+                "source_video": replay["source_video"],
+                "clip_id": clip["id"],
+                "scenario": "video_dimensions",
                 "error_detection": _detect_replay(
                     replay_frames,
                     clip,
                     templates,
-                    float(median_width),
-                    float(median_height),
+                    replay["image_width"],
+                    replay["image_height"],
+                    assumed_dimensions=False,
                 ),
             },
         ],
     }
 
-    OUTPUT_PATH.write_text(
+    output_path.write_text(
         json.dumps(
             _jsonable(output),
             ensure_ascii=False,
@@ -515,7 +501,8 @@ def main():
         + "\n",
         encoding="utf-8",
     )
-    print(f"JSON output: {OUTPUT_PATH}")
+    print(f"Landmark JSON: {replay_path}")
+    print(f"Error detection JSON: {output_path}")
 
 
 if __name__ == "__main__":

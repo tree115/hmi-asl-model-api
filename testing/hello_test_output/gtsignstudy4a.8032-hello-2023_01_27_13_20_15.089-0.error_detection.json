@@ -1,0 +1,234 @@
+{
+  "template": "testing\\popsign_hello_template_v2.npz",
+  "template_summary": {
+    "source_video_count": 30,
+    "template_video_count": 30,
+    "template_sample_count": 30
+  },
+  "replay": [
+    {
+      "source": "testing/hello_test_output/gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0.landmarks.json",
+      "source_video": "dataset/popsign/hello_test/gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0.mp4",
+      "clip_id": "gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0",
+      "scenario": "video_dimensions",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 76.8,
+            "deviations": [
+              {
+                "feature": "dominant_pinky_tip_y_local",
+                "time_step": 0,
+                "reference": -0.8593,
+                "actual": 2.3308,
+                "delta": 3.1901,
+                "unit": "normalized",
+                "z_score": 4.02,
+                "direction": "higher",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_index_y_local",
+                "time_step": 30,
+                "reference": 1.5044,
+                "actual": 0.149,
+                "delta": -1.3554,
+                "unit": "normalized",
+                "z_score": -3.88,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_middle_tip_y_local",
+                "time_step": 0,
+                "reference": -1.1936,
+                "actual": 2.4029,
+                "delta": 3.5965,
+                "unit": "normalized",
+                "z_score": 3.86,
+                "direction": "higher",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 85.6,
+            "deviations": [
+              {
+                "feature": "dominant_forearm_y",
+                "time_step": 1,
+                "reference": 0.8562,
+                "actual": 0.0021,
+                "delta": -0.8541,
+                "unit": "normalized",
+                "z_score": -2.69,
+                "direction": "lower",
+                "severity": "minor"
+              }
+            ]
+          },
+          "location": {
+            "score": 67.3,
+            "deviations": [
+              {
+                "feature": "dominant_middle_tip_forehead_y",
+                "time_step": 1,
+                "reference": -0.3794,
+                "actual": -2.2831,
+                "delta": -1.9037,
+                "unit": "normalized",
+                "z_score": -3.42,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_middle_tip_nose_y",
+                "time_step": 1,
+                "reference": -0.0266,
+                "actual": -1.8763,
+                "delta": -1.8498,
+                "unit": "normalized",
+                "z_score": -3.39,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_middle_tip_eyes_y",
+                "time_step": 1,
+                "reference": -0.146,
+                "actual": -1.9773,
+                "delta": -1.8313,
+                "unit": "normalized",
+                "z_score": -3.33,
+                "direction": "lower",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "movement": {
+            "score": 81.7,
+            "deviations": [
+              {
+                "feature": "velocity_pose_right_elbow_y",
+                "time_step": 5,
+                "reference": -0.1463,
+                "actual": -2.0992,
+                "delta": -1.9529,
+                "unit": "normalized_per_frame",
+                "z_score": -3.53,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "velocity_dominant_thumb_tip_y",
+                "time_step": 2,
+                "reference": -0.8079,
+                "actual": -4.4844,
+                "delta": -3.6765,
+                "unit": "normalized_per_frame",
+                "z_score": -3.3,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "velocity_pose_left_wrist_x",
+                "time_step": 12,
+                "reference": -0.0679,
+                "actual": 3.8764,
+                "delta": 3.9443,
+                "unit": "normalized_per_frame",
+                "z_score": 2.96,
+                "direction": "higher",
+                "severity": "minor"
+              }
+            ]
+          },
+          "duration": {
+            "score": 52.7,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 74.8
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 76.0
+          }
+        ],
+        "dtw_distance": 1.7041,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 1.0,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 1.0,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 1.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1080.0,
+            "height": 1920.0,
+            "aspect_ratio": 0.5625,
+            "assumed": false
+          }
+        }
+      }
+    }
+  ]
+}
