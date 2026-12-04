@@ -441,6 +441,11 @@ def extract_hand_features(hand_data, pose, *, image_width, image_height, eps=1e-
     return np.concatenate([handshape, orientation, location, movement], axis=1)
 
 
+def detect_signing_handedness(frames):
+    """Return the side containing the dominant signing hand in landmark data."""
+    return "left" if left_is_dominant(np.asarray(frames, dtype=float)) else "right"
+
+
 def extract_hand_features_v2(
     frames,
     *,
@@ -450,6 +455,7 @@ def extract_hand_features_v2(
     eps=1e-8,
     return_validity=False,
     mirror=None,
+    handedness=None,
 ):
     """Extract v2 bilateral, face-relative, arm, and local-hand features.
 
@@ -480,8 +486,17 @@ def extract_hand_features_v2(
         empty = np.empty((0, FEATURE_COUNT_V2), dtype=float)
         return (empty, empty.astype(bool)) if return_validity else empty
 
-    if mirror is None:
-        mirror = left_is_dominant(frames)
+    if mirror is not None and not isinstance(mirror, bool):
+        raise ValueError("mirror must be a boolean")
+    if handedness is not None:
+        if not isinstance(handedness, str) or handedness.lower() not in ("left", "right"):
+            raise ValueError("handedness must be left or right")
+        requested_mirror = handedness.lower() == "left"
+        if mirror is not None and mirror != requested_mirror:
+            raise ValueError("mirror conflicts with handedness")
+        mirror = requested_mirror
+    elif mirror is None:
+        mirror = detect_signing_handedness(frames) == "left"
     canonical = mirror_landmarks(frames) if mirror else frames.copy()
     base, base_valid = gesture_sequence_features(
         canonical.astype(np.float32), "hands_pose_lips", return_validity=True

@@ -1,0 +1,494 @@
+{
+  "template": "testing\\popsign_thankyou_template_v2.npz",
+  "template_summary": {
+    "source_video_count": 30,
+    "template_video_count": 29,
+    "template_sample_count": 29
+  },
+  "scoring_calibration": {
+    "handshape": {
+      "base_rmse": 0.6268859498087838,
+      "p90_rmse": 1.3258351896878668,
+      "bad_rmse": 1.844256785330713,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.1328645833333334,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "orientation": {
+      "base_rmse": 0.6504824794400244,
+      "p90_rmse": 1.1321085831354145,
+      "bad_rmse": 2.0115578366652715,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.08958333333333333,
+      "sample_count": 29,
+      "bad_sample_count": 0
+    },
+    "location": {
+      "base_rmse": 0.8647424463277961,
+      "p90_rmse": 1.3913007122453027,
+      "bad_rmse": 2.1379634087068533,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.1245803571428572,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "trajectory": {
+      "base_rmse": 0.8812488451515832,
+      "p90_rmse": 2.0771850746307337,
+      "bad_rmse": 2.7417626431940496,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.39798387096774196,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "movement": {
+      "base_rmse": 0.6924271560366556,
+      "p90_rmse": 1.2486877779534622,
+      "bad_rmse": 1.8112502132837651,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.10797162815406476,
+      "sample_count": 19,
+      "bad_sample_count": 0
+    },
+    "duration": {
+      "base_rmse": 0.568659727352373,
+      "p90_rmse": 1.8417730249553723,
+      "bad_rmse": 2.5074045436866528,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.0,
+      "sample_count": 29,
+      "bad_sample_count": 0
+    }
+  },
+  "replay": [
+    {
+      "source": "testing/thankyou_test_output/gtsignstudy4a.8039-thankyou-2023_01_25_22_15_23.521-0.landmarks.json",
+      "source_video": "dataset/popsign/thankyou_test/gtsignstudy4a.8039-thankyou-2023_01_25_22_15_23.521-0.mp4",
+      "clip_id": "gtsignstudy4a.8039-thankyou-2023_01_25_22_15_23.521-0",
+      "scenario": "video_dimensions",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 57.6,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_tip_y_local",
+                "time_step": 15,
+                "reference": -1.4377,
+                "actual": -2.8323,
+                "delta": -1.3946,
+                "unit": "normalized",
+                "z_score": -3.19,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 3.8044,
+                "sustained_error_rate": 0.1562,
+                "core_penalty": 9.38
+              },
+              {
+                "feature": "dominant_thumb_ip_y_local",
+                "time_step": 15,
+                "reference": -1.2105,
+                "actual": -2.3042,
+                "delta": -1.0937,
+                "unit": "normalized",
+                "z_score": -3.08,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 3.5372,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
+              },
+              {
+                "feature": "dominant_thumb_mcp_y_local",
+                "time_step": 13,
+                "reference": -0.8513,
+                "actual": -1.4762,
+                "delta": -0.6249,
+                "unit": "normalized",
+                "z_score": -2.91,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 3.2311,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
+              },
+              {
+                "feature": "dominant_index_curvature",
+                "time_step": 31,
+                "reference": 1.0537,
+                "actual": 1.4619,
+                "delta": 0.4083,
+                "unit": "normalized",
+                "z_score": 3.4,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 1.3963
+              },
+              {
+                "feature": "dominant_index_mcp_y_local",
+                "time_step": 15,
+                "reference": -0.8513,
+                "actual": -1.3951,
+                "delta": -0.5438,
+                "unit": "normalized",
+                "z_score": -2.4,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.9642,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
+              }
+            ],
+            "legacy_score": 79.1,
+            "template_fit_score": 97.0,
+            "core_penalty": 39.38,
+            "scoring_metrics": {
+              "rmse": 0.83746794451178,
+              "outlier_rate": 0.021354166666666667,
+              "tracking_coverage": 1.0
+            }
+          },
+          "orientation": {
+            "score": 100.0,
+            "deviations": [],
+            "legacy_score": 85.4,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.508815830923457,
+              "outlier_rate": 0.0,
+              "tracking_coverage": 1.0
+            }
+          },
+          "location": {
+            "score": 100.0,
+            "deviations": [
+              {
+                "feature": "pose_nose_y",
+                "time_step": 0,
+                "reference": -0.4175,
+                "actual": -0.5265,
+                "delta": -0.109,
+                "unit": "normalized",
+                "z_score": -2.33,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.7778
+              },
+              {
+                "feature": "pose_left_ear_y",
+                "time_step": 5,
+                "reference": -0.4508,
+                "actual": -0.5506,
+                "delta": -0.0997,
+                "unit": "normalized",
+                "z_score": -2.31,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.6095
+              },
+              {
+                "feature": "pose_left_eye_y",
+                "time_step": 2,
+                "reference": -0.4974,
+                "actual": -0.599,
+                "delta": -0.1016,
+                "unit": "normalized",
+                "z_score": -2.23,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.3796
+              }
+            ],
+            "legacy_score": 78.8,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.7451656620100363,
+              "outlier_rate": 0.006160714285714286,
+              "tracking_coverage": 1.0
+            }
+          },
+          "trajectory": {
+            "score": 100.0,
+            "deviations": [],
+            "comparison": "dtw_aligned_landmark_displacement_from_start",
+            "legacy_score": 87.7,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.49149439311086474,
+              "outlier_rate": 0.0,
+              "tracking_coverage": 1.0
+            }
+          },
+          "movement": {
+            "score": 85.6,
+            "deviations": [
+              {
+                "feature": "velocity_dominant_ring_dip_x",
+                "time_step": 25,
+                "reference": -0.2714,
+                "actual": 1.4722,
+                "delta": 1.7436,
+                "unit": "normalized_per_frame",
+                "z_score": 3.28,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 2.3851
+              },
+              {
+                "feature": "velocity_dominant_pinky_tip_y",
+                "time_step": 26,
+                "reference": 0.5791,
+                "actual": 3.2961,
+                "delta": 2.717,
+                "unit": "normalized_per_frame",
+                "z_score": 3.59,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 2.2876,
+                "sustained_error_rate": 0.0938,
+                "core_penalty": 5.62
+              },
+              {
+                "feature": "velocity_pose_left_eye_y",
+                "time_step": 17,
+                "reference": 0.011,
+                "actual": -0.2235,
+                "delta": -0.2344,
+                "unit": "normalized_per_frame",
+                "z_score": -5.17,
+                "direction": "lower",
+                "severity": "major",
+                "contribution": 2.0333
+              },
+              {
+                "feature": "velocity_dominant_ring_tip_y",
+                "time_step": 26,
+                "reference": 0.5758,
+                "actual": 3.4927,
+                "delta": 2.9169,
+                "unit": "normalized_per_frame",
+                "z_score": 2.98,
+                "direction": "higher",
+                "severity": "minor",
+                "contribution": 1.6983,
+                "sustained_error_rate": 0.0938,
+                "core_penalty": 5.62
+              },
+              {
+                "feature": "velocity_dominant_ring_tip_x",
+                "time_step": 26,
+                "reference": 0.0303,
+                "actual": 1.581,
+                "delta": 1.5506,
+                "unit": "normalized_per_frame",
+                "z_score": 3.69,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 1.6325
+              }
+            ],
+            "legacy_score": 77.7,
+            "template_fit_score": 96.8,
+            "core_penalty": 11.25,
+            "scoring_metrics": {
+              "rmse": 0.8691122454328069,
+              "outlier_rate": 0.03142174432497013,
+              "tracking_coverage": 0.96875
+            }
+          },
+          "duration": {
+            "score": 100.0,
+            "deviations": [],
+            "legacy_score": 94.0,
+            "template_fit_score": 100.0,
+            "scoring_metrics": {
+              "rmse": 0.2412600441401771,
+              "outlier_rate": 0.0
+            }
+          }
+        },
+        "review_candidates": [
+          {
+            "feature": "dominant_wrist_forehead_y",
+            "time_step": 0,
+            "reference": -1.1981,
+            "actual": -1.6613,
+            "delta": -0.4632,
+            "unit": "normalized",
+            "z_score": -1.66,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_eyes_y",
+            "time_step": 0,
+            "reference": -0.983,
+            "actual": -1.3851,
+            "delta": -0.4021,
+            "unit": "normalized",
+            "z_score": -1.53,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_nose_y",
+            "time_step": 0,
+            "reference": -0.8867,
+            "actual": -1.2513,
+            "delta": -0.3646,
+            "unit": "normalized",
+            "z_score": -1.52,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_mouth_y",
+            "time_step": 0,
+            "reference": -0.7635,
+            "actual": -1.1316,
+            "delta": -0.3681,
+            "unit": "normalized",
+            "z_score": -1.48,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_chin_y",
+            "time_step": 0,
+            "reference": -0.5878,
+            "actual": -0.8932,
+            "delta": -0.3054,
+            "unit": "normalized",
+            "z_score": -1.27,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          }
+        ],
+        "dtw_distance": 0.7873,
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "trajectory",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 1.0,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 1.0,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 1.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1080.0,
+            "height": 1920.0,
+            "aspect_ratio": 0.5625,
+            "assumed": false
+          }
+        },
+        "deviation_policy": {
+          "selection": "weighted_sustained_or_peak",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 5,
+          "severity_thresholds": {
+            "minor": "2 <= |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true,
+          "review_candidate_threshold_abs_z": 1.0,
+          "minimum_consecutive_steps": 3,
+          "immediate_abs_z": 3.0,
+          "display_score_cap_with_deviation": 92.0,
+          "minimum_feature_role_for_cap": 1.0,
+          "calibrated_components": [
+            "handshape",
+            "orientation",
+            "location",
+            "trajectory",
+            "movement",
+            "duration"
+          ]
+        },
+        "score": 85.8,
+        "template_fit_score": 98.8,
+        "legacy_score": 82.6,
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.3,
+              "orientation": 0.15,
+              "location": 0.2,
+              "trajectory": 0.15,
+              "movement": 0.1,
+              "duration": 0.1
+            },
+            "score": 85.8
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.3,
+              "orientation": 0.15,
+              "location": 0.2,
+              "trajectory": 0.15
+            },
+            "score": 84.1
+          }
+        ]
+      }
+    }
+  ]
+}

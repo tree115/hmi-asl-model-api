@@ -5,6 +5,62 @@
     "template_video_count": 30,
     "template_sample_count": 30
   },
+  "scoring_calibration": {
+    "handshape": {
+      "base_rmse": 0.6785333203250566,
+      "p90_rmse": 1.2168922607741293,
+      "bad_rmse": 1.939431001311889,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.08045050055617357,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "orientation": {
+      "base_rmse": 0.4997811539309451,
+      "p90_rmse": 1.3976957200081366,
+      "bad_rmse": 2.204348862654452,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.15312500000000012,
+      "sample_count": 30,
+      "bad_sample_count": 0
+    },
+    "location": {
+      "base_rmse": 0.6908814505619238,
+      "p90_rmse": 1.3028565086851096,
+      "bad_rmse": 1.9210544712974535,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.13318750000000001,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "trajectory": {
+      "base_rmse": 0.6177222304526677,
+      "p90_rmse": 1.470775288381178,
+      "bad_rmse": 2.0941009587938684,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.19489247311827965,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "movement": {
+      "base_rmse": 0.7763287332102478,
+      "p90_rmse": 1.2673678795283911,
+      "bad_rmse": 1.8960882736626452,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.11637318647458852,
+      "sample_count": 18,
+      "bad_sample_count": 0
+    },
+    "duration": {
+      "base_rmse": 0.501015284725091,
+      "p90_rmse": 1.4455022008108698,
+      "bad_rmse": 2.438688713995091,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.0,
+      "sample_count": 30,
+      "bad_sample_count": 0
+    }
+  },
   "replay": [
     {
       "source": "testing/hello_test_output/tuyen4.landmarks.json",
@@ -14,7 +70,7 @@
       "error_detection": {
         "components": {
           "handshape": {
-            "score": 53.4,
+            "score": 0.0,
             "deviations": [
               {
                 "feature": "dominant_index_curvature",
@@ -25,7 +81,10 @@
                 "unit": "normalized",
                 "z_score": 160.59,
                 "direction": "higher",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 942.357,
+                "sustained_error_rate": 0.8125,
+                "core_penalty": 48.75
               },
               {
                 "feature": "dominant_middle_curvature",
@@ -36,7 +95,10 @@
                 "unit": "normalized",
                 "z_score": 75.07,
                 "direction": "higher",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 383.4351,
+                "sustained_error_rate": 0.7188,
+                "core_penalty": 43.12
               },
               {
                 "feature": "dominant_ring_curvature",
@@ -47,16 +109,63 @@
                 "unit": "normalized",
                 "z_score": 68.76,
                 "direction": "higher",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 311.7741,
+                "sustained_error_rate": 0.6875,
+                "core_penalty": 41.25
+              },
+              {
+                "feature": "dominant_index_y_local",
+                "time_step": 19,
+                "reference": 1.6338,
+                "actual": -0.6665,
+                "delta": -2.3004,
+                "unit": "normalized",
+                "z_score": -7.68,
+                "direction": "lower",
+                "severity": "major",
+                "contribution": 49.6693,
+                "sustained_error_rate": 0.5312,
+                "core_penalty": 31.88
+              },
+              {
+                "feature": "dominant_middle_y_local",
+                "time_step": 8,
+                "reference": 1.8234,
+                "actual": 0.8816,
+                "delta": -0.9418,
+                "unit": "normalized",
+                "z_score": -7.27,
+                "direction": "lower",
+                "severity": "major",
+                "contribution": 48.6299,
+                "sustained_error_rate": 0.5625,
+                "core_penalty": 33.75
               }
-            ]
+            ],
+            "legacy_score": 53.4,
+            "template_fit_score": 0.0,
+            "core_penalty": 946.88,
+            "scoring_metrics": {
+              "rmse": 1.8650902649664576,
+              "outlier_rate": 0.284375,
+              "tracking_coverage": 1.0
+            }
           },
           "orientation": {
-            "score": 86.3,
-            "deviations": []
+            "score": 98.1,
+            "deviations": [],
+            "legacy_score": 86.3,
+            "template_fit_score": 98.1,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.6747321025266374,
+              "outlier_rate": 0.0,
+              "tracking_coverage": 1.0
+            }
           },
           "location": {
-            "score": 77.4,
+            "score": 12.5,
             "deviations": [
               {
                 "feature": "pose_right_elbow_x",
@@ -67,18 +176,8 @@
                 "unit": "normalized",
                 "z_score": -3.99,
                 "direction": "lower",
-                "severity": "moderate"
-              },
-              {
-                "feature": "pose_right_shoulder_x",
-                "time_step": 23,
-                "reference": -0.4942,
-                "actual": -0.6037,
-                "delta": -0.1095,
-                "unit": "normalized",
-                "z_score": -3.74,
-                "direction": "lower",
-                "severity": "moderate"
+                "severity": "moderate",
+                "contribution": 3.5736
               },
               {
                 "feature": "dominant_middle_tip_chin_y",
@@ -89,12 +188,93 @@
                 "unit": "normalized",
                 "z_score": -3.2,
                 "direction": "lower",
-                "severity": "moderate"
+                "severity": "moderate",
+                "contribution": 2.7491,
+                "sustained_error_rate": 0.1562,
+                "core_penalty": 9.38
+              },
+              {
+                "feature": "dominant_middle_tip_nose_y",
+                "time_step": 7,
+                "reference": 0.2807,
+                "actual": -0.1973,
+                "delta": -0.478,
+                "unit": "normalized",
+                "z_score": -3.06,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 2.2153,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
+              },
+              {
+                "feature": "dominant_middle_tip_mouth_y",
+                "time_step": 7,
+                "reference": 0.3848,
+                "actual": -0.0846,
+                "delta": -0.4695,
+                "unit": "normalized",
+                "z_score": -3.07,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 1.9541,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
+              },
+              {
+                "feature": "dominant_middle_tip_eyes_y",
+                "time_step": 7,
+                "reference": 0.1504,
+                "actual": -0.3175,
+                "delta": -0.4679,
+                "unit": "normalized",
+                "z_score": -3.04,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 1.6894,
+                "sustained_error_rate": 0.125,
+                "core_penalty": 7.5
               }
-            ]
+            ],
+            "legacy_score": 77.4,
+            "template_fit_score": 96.9,
+            "core_penalty": 84.38,
+            "scoring_metrics": {
+              "rmse": 0.8832159515993959,
+              "outlier_rate": 0.026696428571428572,
+              "tracking_coverage": 1.0
+            }
+          },
+          "trajectory": {
+            "score": 90.8,
+            "deviations": [
+              {
+                "feature": "dominant_pinky_tip_y",
+                "time_step": 20,
+                "reference": -0.2293,
+                "actual": 0.424,
+                "delta": 0.6533,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.64,
+                "direction": "higher",
+                "severity": "minor",
+                "contribution": 0.7388,
+                "sustained_error_rate": 0.0938,
+                "core_penalty": 5.62
+              }
+            ],
+            "comparison": "dtw_aligned_landmark_displacement_from_start",
+            "legacy_score": 76.9,
+            "template_fit_score": 96.4,
+            "core_penalty": 5.62,
+            "scoring_metrics": {
+              "rmse": 0.9244875205661676,
+              "outlier_rate": 0.018229166666666668,
+              "tracking_coverage": 1.0
+            }
           },
           "movement": {
-            "score": 83.9,
+            "score": 100.0,
             "deviations": [
               {
                 "feature": "velocity_pose_left_elbow_x",
@@ -105,7 +285,8 @@
                 "unit": "normalized_per_frame",
                 "z_score": 7.73,
                 "direction": "higher",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 1.3875
               },
               {
                 "feature": "velocity_pose_right_elbow_y",
@@ -116,23 +297,21 @@
                 "unit": "normalized_per_frame",
                 "z_score": 3.72,
                 "direction": "higher",
-                "severity": "moderate"
-              },
-              {
-                "feature": "velocity_pose_left_wrist_y",
-                "time_step": 13,
-                "reference": -0.0864,
-                "actual": 3.4167,
-                "delta": 3.5031,
-                "unit": "normalized_per_frame",
-                "z_score": 2.98,
-                "direction": "higher",
-                "severity": "minor"
+                "severity": "moderate",
+                "contribution": 0.4154
               }
-            ]
+            ],
+            "legacy_score": 83.9,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.6556382422112644,
+              "outlier_rate": 0.001075268817204301,
+              "tracking_coverage": 0.96875
+            }
           },
           "duration": {
-            "score": 36.9,
+            "score": 0.0,
             "deviations": [
               {
                 "feature": "duration",
@@ -144,51 +323,117 @@
                 "direction": "higher",
                 "severity": "minor"
               }
-            ]
+            ],
+            "legacy_score": 36.9,
+            "template_fit_score": 0.0,
+            "scoring_metrics": {
+              "rmse": 2.5257450031137134,
+              "outlier_rate": 1.0
+            }
           }
         },
+        "review_candidates": [
+          {
+            "feature": "dominant_wrist_y",
+            "time_step": 0,
+            "reference": 0.1268,
+            "actual": -0.1326,
+            "delta": -0.2594,
+            "unit": "normalized",
+            "z_score": -1.3,
+            "direction": "lower",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_nose_y",
+            "time_step": 0,
+            "reference": -0.7045,
+            "actual": -0.4209,
+            "delta": 0.2837,
+            "unit": "normalized",
+            "z_score": 1.22,
+            "direction": "higher",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_mouth_y",
+            "time_step": 0,
+            "reference": -0.5913,
+            "actual": -0.3054,
+            "delta": 0.2859,
+            "unit": "normalized",
+            "z_score": 1.18,
+            "direction": "higher",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_eyes_y",
+            "time_step": 0,
+            "reference": -0.8193,
+            "actual": -0.5344,
+            "delta": 0.2849,
+            "unit": "normalized",
+            "z_score": 1.16,
+            "direction": "higher",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_forehead_y",
+            "time_step": 0,
+            "reference": -1.0501,
+            "actual": -0.7723,
+            "delta": 0.2778,
+            "unit": "normalized",
+            "z_score": 1.13,
+            "direction": "higher",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_chin_y",
+            "time_step": 0,
+            "reference": -0.4045,
+            "actual": -0.1484,
+            "delta": 0.2562,
+            "unit": "normalized",
+            "z_score": 1.06,
+            "direction": "higher",
+            "severity": "minor",
+            "component": "location",
+            "confidence": "low",
+            "reason": "subthreshold_vertical_wrist_position",
+            "status": "needs_review"
+          }
+        ],
+        "dtw_distance": 1.0858,
         "required_components": [
           "handshape",
           "orientation",
           "location",
+          "trajectory",
           "movement",
           "duration"
         ],
         "missing_required_components": [],
-        "scoring_profiles": [
-          {
-            "name": "full",
-            "weights": {
-              "handshape": 0.35,
-              "orientation": 0.15,
-              "location": 0.2,
-              "movement": 0.2,
-              "duration": 0.1
-            },
-            "score": 67.6
-          },
-          {
-            "name": "phonological_core",
-            "weights": {
-              "handshape": 0.35,
-              "orientation": 0.15,
-              "location": 0.2
-            },
-            "score": 67.3
-          }
-        ],
-        "dtw_distance": 1.0858,
-        "deviation_policy": {
-          "selection": "largest_absolute_z_score",
-          "threshold_abs_z": 2.0,
-          "max_items_per_component": 3,
-          "severity_thresholds": {
-            "minor": "2 < |z| < 3",
-            "moderate": "3 <= |z| < 5",
-            "major": "|z| >= 5"
-          },
-          "distinct_features_only": true
-        },
         "quality": {
           "coverage": {
             "dominant_hand_present": 1.0,
@@ -226,7 +471,58 @@
             "aspect_ratio": 1.7778,
             "assumed": false
           }
-        }
+        },
+        "deviation_policy": {
+          "selection": "weighted_sustained_or_peak",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 5,
+          "severity_thresholds": {
+            "minor": "2 <= |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true,
+          "review_candidate_threshold_abs_z": 1.0,
+          "minimum_consecutive_steps": 3,
+          "immediate_abs_z": 3.0,
+          "display_score_cap_with_deviation": 92.0,
+          "minimum_feature_role_for_cap": 1.0,
+          "calibrated_components": [
+            "handshape",
+            "orientation",
+            "location",
+            "trajectory",
+            "movement",
+            "duration"
+          ]
+        },
+        "score": 40.8,
+        "template_fit_score": 58.6,
+        "legacy_score": 68.1,
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.3,
+              "orientation": 0.15,
+              "location": 0.2,
+              "trajectory": 0.15,
+              "movement": 0.1,
+              "duration": 0.1
+            },
+            "score": 40.8
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.3,
+              "orientation": 0.15,
+              "location": 0.2,
+              "trajectory": 0.15
+            },
+            "score": 38.5
+          }
+        ]
       }
     }
   ]

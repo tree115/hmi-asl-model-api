@@ -5,15 +5,18 @@ from pathlib import Path
 
 import numpy as np
 from ai.gesturesign_features import landmarks as lm
-from ai.gesturesign_features.features import left_is_dominant
 from ai.gesturesign_features.resample import interpolate
 from ai.gesturesign_features.sequence_preprocess import preprocess_sequence
 from errors.error_detection_dynamic import (
     DURATION_STD_MIN,
     FEATURE_COUNT,
     FEATURE_COUNT_V2,
+    HANDEDNESS_CLASSES,
     MOVEMENT_GLOBAL_STD_MIN,
     QUALITY_INDICES_V2,
+    BAD_PERCENTILE,
+    BAD_THRESHOLD_MIN_SIGNERS,
+    REVIEW_PERCENTILE,
     SCHEMA_VERSION,
     SCHEMA_VERSION_V2,
     STD_MIN,
@@ -26,6 +29,7 @@ from errors.error_detection_dynamic import (
     _movement_validity,
     _sequence_movement,
     _validate_template_arrays,
+    detect_errors,
 )
 from errors.movement import N_MOVEMENT_FEATURES, get_movement_features
 from features import feature_extraction as fe
@@ -81,7 +85,8 @@ def extract_dynamic_features(hand_data, pose, *, image_width, image_height):
 
 
 def extract_dynamic_features_v2(
-    frames, *, image_width, image_height, duration_seconds, return_validity=False
+    frames, *, image_width, image_height, duration_seconds, return_validity=False,
+    mirror=None, handedness=None,
 ):
     """Return v2 per-frame features for a full [T, 543, 3] landmark sequence."""
     features = fe.extract_hand_features_v2(
@@ -89,6 +94,8 @@ def extract_dynamic_features_v2(
         image_width=image_width,
         image_height=image_height,
         duration_seconds=duration_seconds,
+        mirror=mirror,
+        handedness=handedness,
         return_validity=return_validity,
     )
     values = features[0] if return_validity else features
@@ -111,6 +118,7 @@ def make_feature_sample(
     image_width,
     image_height,
     schema_version=SCHEMA_VERSION,
+    handedness=None,
 ):
     """Prepare one raw recording as a v1 or v2 template-training sample.
 
@@ -119,6 +127,10 @@ def make_feature_sample(
     """
     if not isinstance(label, str) or not label.strip():
         raise ValueError("label phải là chuỗi không rỗng")
+    if handedness is not None:
+        if not isinstance(handedness, str) or handedness.lower() not in ("left", "right"):
+            raise ValueError("handedness must be left or right")
+        handedness = handedness.lower()
     options = dict(preprocess_options or {})
     options["target_frames"] = target_frames
     options["image_width"] = image_width
@@ -132,6 +144,9 @@ def make_feature_sample(
     validity_fields = {}
     if schema_version == SCHEMA_VERSION:
         hand_start = _select_signing_hand(prepared.frames, image_width, image_height)
+        if handedness is not None:
+            hand_start = lm.LEFT_HAND_START if handedness == "left" else lm.RIGHT_HAND_START
+        handedness = "left" if hand_start == lm.LEFT_HAND_START else "right"
         hand_data = prepared.frames[:, hand_start : hand_start + lm.N_HAND, :]
         pose = prepared.frames[:, lm.POSE_START : lm.POSE_START + lm.N_POSE, :]
         per_frame = extract_dynamic_features(
@@ -147,11 +162,16 @@ def make_feature_sample(
             image_height=image_height,
         )
     elif schema_version == SCHEMA_VERSION_V2:
+        if handedness is None:
+            handedness = fe.detect_signing_handedness(prepared.frames)
+        mirror = handedness == "left"
         per_frame, validity = extract_dynamic_features_v2(
             prepared.frames,
             image_width=image_width,
             image_height=image_height,
             duration_seconds=prepared.duration_seconds,
+            mirror=mirror,
+            handedness=handedness,
             return_validity=True,
         )
         # Repaired landmarks can stabilize geometry but do not count as observations.
@@ -160,7 +180,8 @@ def make_feature_sample(
             image_width=image_width,
             image_height=image_height,
             duration_seconds=prepared.duration_seconds,
-            mirror=left_is_dominant(prepared.frames),
+            mirror=mirror,
+            handedness=handedness,
             return_validity=True,
         )
         validity &= _resample_validity(source_validity, len(per_frame))
@@ -189,6 +210,7 @@ def make_feature_sample(
         "duration_seconds": float(prepared.duration_seconds),
         "movement_features": movement,
         "schema_version": schema_version,
+        "handedness": handedness,
         **validity_fields,
     }
 
@@ -254,6 +276,16 @@ def _prepare_samples(samples, target_frames, schema_version):
         label = sample.get("label")
         if not isinstance(label, str) or not label.strip():
             raise ValueError(f"sample {sample_index} thiếu label hợp lệ")
+        raw_handedness = sample.get("handedness")
+        handedness = (
+            "unknown"
+            if raw_handedness is None
+            else str(raw_handedness).strip().lower()
+        )
+        if handedness not in HANDEDNESS_CLASSES:
+            raise ValueError(
+                f"handedness của sample {sample_index} phải là left, right hoặc unknown"
+            )
         features = np.asarray(sample.get("features"), dtype=float)
         if (
             features.ndim != 2
@@ -293,6 +325,7 @@ def _prepare_samples(samples, target_frames, schema_version):
                 "duration": duration,
                 "movement": movement,
                 "signer_id": str(sample.get("signer_id", "")),
+                "handedness": handedness,
                 **quality,
             }
         )
@@ -377,9 +410,19 @@ def build_dynamic_templates(
     valid_counts = []
     required_features = []
     movement_valid_counts = []
+    handedness_counts = []
 
     for label in labels:
         label_samples = grouped[label]
+        handedness_counts.append(
+            np.asarray(
+                [
+                    sum(sample["handedness"] == side for sample in label_samples)
+                    for side in HANDEDNESS_CLASSES
+                ],
+                dtype=np.int64,
+            )
+        )
         aligned, valid = _align_label_samples(label_samples, std_min)
         if valid is None:
             mean, std = aligned.mean(axis=0), aligned.std(axis=0)
@@ -432,11 +475,162 @@ def build_dynamic_templates(
     templates["target_frames"] = np.asarray(target_frames, dtype=np.int64)
     templates["signer_counts"] = np.asarray(signer_counts, dtype=np.int64)
     templates["sample_counts"] = np.asarray(sample_counts, dtype=np.int64)
+    templates["handedness_classes"] = np.asarray(HANDEDNESS_CLASSES)
+    templates["handedness_counts"] = np.stack(handedness_counts)
     if schema_version == SCHEMA_VERSION_V2:
         templates["valid_counts"] = np.stack(valid_counts)
         templates["required_features"] = np.stack(required_features)
         templates["movement_valid_counts"] = np.stack(movement_valid_counts)
     return templates
+
+
+def fit_scoring_calibration(samples, target_frames=32):
+    """Estimate V2 tolerances from leave-one-signer-out positive samples."""
+    by_label = defaultdict(list)
+    for sample in samples:
+        by_label[sample["label"]].append(sample)
+
+    calibration = {}
+    for label, examples in by_label.items():
+        signer_metadata_complete = all(
+            sample.get("signer_id") is not None for sample in examples
+        )
+        signers = defaultdict(list)
+        for index, sample in enumerate(examples):
+            signer = sample.get("signer_id")
+            signer_key = str(signer) if signer is not None else f"__clip_{index}"
+            signers[signer_key].append(sample)
+        if len(signers) < 5:
+            continue
+
+        records_by_group = defaultdict(list)
+        feature_peaks_by_group = defaultdict(lambda: defaultdict(list))
+        for held_out_signer, held_out_samples in signers.items():
+            training_samples = [
+                sample
+                for signer, signer_samples in signers.items()
+                if signer != held_out_signer
+                for sample in signer_samples
+            ]
+            fold = build_dynamic_templates(
+                training_samples,
+                target_frames=target_frames,
+                schema_version=SCHEMA_VERSION_V2,
+            )
+            signer_metrics = defaultdict(list)
+            signer_feature_peaks = defaultdict(lambda: defaultdict(list))
+            for sample in held_out_samples:
+                result = detect_errors(
+                    sample,
+                    label,
+                    fold,
+                    include_metrics=True,
+                    include_feature_statistics=True,
+                )
+                for group, component in result["components"].items():
+                    metrics = component.get("scoring_metrics")
+                    if metrics is None:
+                        continue
+                    signer_metrics[group].append(metrics)
+                    for feature, peak in metrics.get("feature_peak_abs_z", {}).items():
+                        signer_feature_peaks[group][feature].append(float(peak))
+
+            for group, metrics in signer_metrics.items():
+                record = {
+                    "rmse": float(np.median([item["rmse"] for item in metrics])),
+                    "outlier_rate": float(
+                        np.median([item["outlier_rate"] for item in metrics])
+                    ),
+                    "component_peak_abs_z": float(
+                        max(item.get("component_peak_abs_z", 0.0) for item in metrics)
+                    ),
+                }
+                records_by_group[group].append(record)
+                for feature, peaks in signer_feature_peaks[group].items():
+                    feature_peaks_by_group[group][feature].append(float(max(peaks)))
+
+        baselines = {}
+        for group, records in records_by_group.items():
+            if len(records) < 5:
+                continue
+            rmse_values = np.asarray([item["rmse"] for item in records], dtype=float)
+            outlier_values = np.asarray(
+                [item["outlier_rate"] for item in records], dtype=float
+            )
+            component_peaks = np.asarray(
+                [item["component_peak_abs_z"] for item in records], dtype=float
+            )
+            base, p90, bad_rmse = np.percentile(
+                rmse_values, [35, 90, BAD_PERCENTILE]
+            )
+            feature_thresholds = {}
+            feature_distributions = {}
+            for feature, peaks in feature_peaks_by_group[group].items():
+                values = np.asarray(peaks, dtype=float)
+                if not values.size or not np.any(values > 0):
+                    continue
+                review_abs_z, bad_abs_z = np.percentile(
+                    values, [REVIEW_PERCENTILE, BAD_PERCENTILE]
+                )
+                feature_thresholds[feature] = {
+                    "review_abs_z": float(review_abs_z),
+                    "bad_abs_z": float(bad_abs_z),
+                    "sample_count": int(values.size),
+                    "reliable": (
+                        signer_metadata_complete
+                        and int(values.size) >= BAD_THRESHOLD_MIN_SIGNERS
+                    ),
+                }
+                feature_distributions[feature] = values.tolist()
+            baselines[group] = {
+                "base_rmse": float(base),
+                "p90_rmse": float(p90),
+                "bad_rmse": float(bad_rmse),
+                "positive_p99_5_rmse": float(bad_rmse),
+                "bad_rmse_source": "positive_leave_one_signer_out_p99_5",
+                "expected_outlier_rate": float(
+                    np.percentile(outlier_values, REVIEW_PERCENTILE)
+                ),
+                "sample_count": len(records),
+                "clip_count": len(examples),
+                "signer_metadata_complete": signer_metadata_complete,
+                "bad_threshold_min_signers": BAD_THRESHOLD_MIN_SIGNERS,
+                "bad_threshold_reliable": (
+                    signer_metadata_complete
+                    and len(records) >= BAD_THRESHOLD_MIN_SIGNERS
+                ),
+                "component_peak_abs_z_distribution": component_peaks.tolist(),
+                "feature_peak_abs_z_distribution": feature_distributions,
+                "feature_thresholds": feature_thresholds,
+            }
+        calibration[label] = baselines
+    return calibration
+
+
+def fit_bad_rmse(samples, templates, baselines):
+    """Record wrong-attempt separation without replacing positive tolerances."""
+    wrong_rmse = defaultdict(list)
+    for sample in samples:
+        label = sample["label"]
+        result = detect_errors(sample, label, templates, include_metrics=True)
+        for group, component in result["components"].items():
+            if "scoring_metrics" in component:
+                wrong_rmse[label, group].append(component["scoring_metrics"]["rmse"])
+
+    updated = {}
+    for label, groups in baselines.items():
+        updated[label] = {}
+        for group, baseline in groups.items():
+            values = wrong_rmse[label, group]
+            stats = dict(baseline, bad_sample_count=len(values))
+            if len(values) >= 5:
+                median = float(np.median(values))
+                stats["incorrect_rmse_median"] = median
+                stats["incorrect_separates_from_positive_p90"] = (
+                    median > baseline["p90_rmse"]
+                )
+            updated[label][group] = stats
+    return updated
 
 
 def save_templates(path, templates):
@@ -462,7 +656,13 @@ def save_templates(path, templates):
             ),
             **{
                 key: templates[key]
-                for key in ("valid_counts", "required_features", "movement_valid_counts")
+                for key in (
+                    "valid_counts",
+                    "required_features",
+                    "movement_valid_counts",
+                    "handedness_classes",
+                    "handedness_counts",
+                )
                 if key in templates
             },
             labels=templates["labels"],

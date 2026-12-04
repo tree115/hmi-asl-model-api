@@ -1,7 +1,9 @@
-"""Build HELLO templates from all usable dataset videos and score the replay."""
+"""Build per-label templates and score held-out PopSign attempts."""
 
+import argparse
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -19,34 +21,71 @@ from errors.error_detection_dynamic import (
 from errors.feature_sample import (
     InsufficientHandDataError,
     build_dynamic_templates,
+    fit_scoring_calibration,
+    fit_bad_rmse,
     make_feature_sample,
     save_templates,
 )
 from features.landmark_extraction import extract_video_landmarks
 
-VIDEO_DIR = ROOT / "dataset" / "popsign" / "hello"
-TEST_VIDEO_DIR = VIDEO_DIR.with_name("hello_test")
-TEST_VIDEO_INDEX = 6  # Select one video from the sorted list, starting at 0.
-TEST_OUTPUT_DIR = Path(__file__).resolve().parent / "hello_test_output"
-TEMPLATE_PATH = Path(__file__).resolve().parent / "popsign_hello_template_v2.npz"
-TEMPLATE_METADATA_PATH = (
-    Path(__file__).resolve().parent / "popsign_hello_template_metadata.json"
-)
-POPSIGN_CLIPS_PATH = Path(__file__).resolve().parent / "popsign_hello_landmarks.npz"
-POPSIGN_CLIPS_METADATA_PATH = (
-    Path(__file__).resolve().parent / "popsign_hello_landmarks.json"
-)
-# Kept as aliases for hello_template_test.py, which reads saved raw clips.
-REPETITIONS_PATH = POPSIGN_CLIPS_PATH
-REPETITIONS_METADATA_PATH = POPSIGN_CLIPS_METADATA_PATH
+DATASET_ROOT = ROOT / "dataset" / "popsign"
+TESTING_ROOT = Path(__file__).resolve().parent
+DEFAULT_TARGET_LABEL = "HELLO"
+DEFAULT_TEST_VIDEO_INDEX = 2
+DEFAULT_TOP_K = 5
+# Stems of intentionally incorrect attempts with saved .landmarks.json files.
+# Keep the clips used for evaluation out of this list.
+BAD_CALIBRATION_CLIPS = []
 TARGET_FRAMES = 32
-TARGET_LABEL = "HELLO"
-TEMPLATE_METHOD = "popsign_all_clips_v1"
+TEMPLATE_METHOD = "popsign_all_clips_v4_hand_fallback"
+DEFAULT_IMAGE_MIRRORED = False
 POPSIGN_PREPROCESS_OPTIONS = {
     "max_gap": 8,
     "motion_threshold": 0.1,
     "max_missing_ratio": 0.7,
 }
+
+
+@dataclass(frozen=True)
+class DatasetPaths:
+    label: str
+    video_dir: Path
+    test_video_dir: Path
+    test_output_dir: Path
+    template_path: Path
+    template_metadata_path: Path
+    clips_path: Path
+    clips_metadata_path: Path
+
+
+def _paths_for_label(label):
+    normalized = str(label).strip().upper()
+    if not normalized or not normalized.isascii() or not normalized.isalpha():
+        raise ValueError("Label must contain ASCII letters only")
+    slug = normalized.lower()
+    return DatasetPaths(
+        label=normalized,
+        video_dir=DATASET_ROOT / slug,
+        test_video_dir=DATASET_ROOT / f"{slug}_test",
+        test_output_dir=TESTING_ROOT / f"{slug}_test_output",
+        template_path=TESTING_ROOT / f"popsign_{slug}_template_v2.npz",
+        template_metadata_path=TESTING_ROOT / f"popsign_{slug}_template_metadata.json",
+        clips_path=TESTING_ROOT / f"popsign_{slug}_landmarks.npz",
+        clips_metadata_path=TESTING_ROOT / f"popsign_{slug}_landmarks.json",
+    )
+
+
+# Backward-compatible aliases for the original HELLO replay helper.
+_DEFAULT_PATHS = _paths_for_label(DEFAULT_TARGET_LABEL)
+VIDEO_DIR = _DEFAULT_PATHS.video_dir
+TEST_VIDEO_DIR = _DEFAULT_PATHS.test_video_dir
+TEST_OUTPUT_DIR = _DEFAULT_PATHS.test_output_dir
+TEMPLATE_PATH = _DEFAULT_PATHS.template_path
+TEMPLATE_METADATA_PATH = _DEFAULT_PATHS.template_metadata_path
+POPSIGN_CLIPS_PATH = _DEFAULT_PATHS.clips_path
+POPSIGN_CLIPS_METADATA_PATH = _DEFAULT_PATHS.clips_metadata_path
+REPETITIONS_PATH = POPSIGN_CLIPS_PATH
+REPETITIONS_METADATA_PATH = POPSIGN_CLIPS_METADATA_PATH
 
 
 REPLAY_LANDMARK_GROUPS = (
@@ -57,8 +96,10 @@ REPLAY_LANDMARK_GROUPS = (
 )
 
 
-def _save_video_replay(video_path, replay_path):
-    frames, fps, width, height = extract_video_landmarks(video_path)
+def _save_video_replay(video_path, replay_path, target_label, image_mirrored):
+    frames, fps, width, height = extract_video_landmarks(
+        video_path, image_mirrored=image_mirrored
+    )
     samples = []
     for frame in frames:
         sample = {}
@@ -78,7 +119,8 @@ def _save_video_replay(video_path, replay_path):
     replay = {
         "client_attempt_id": video_path.stem,
         "source_video": video_path.relative_to(ROOT).as_posix(),
-        "target_label": TARGET_LABEL,
+        "target_label": target_label,
+        "image_mirrored": image_mirrored,
         "fps": fps,
         "image_width": width,
         "image_height": height,
@@ -193,11 +235,29 @@ def _jsonable(value):
     return value
 
 
-def _detect_sample(sample, templates):
-    target = sample["label"]
-    detection = detect_errors(sample, target, templates)
+def _detect_sample(sample, templates, calibration=None, top_k=DEFAULT_TOP_K):
+    detection = detect_errors(
+        sample,
+        sample["label"],
+        templates,
+        calibration=calibration,
+        include_metrics=bool(calibration),
+        top_k=top_k,
+    )
     components = detection["components"]
-    core_groups = ("handshape", "orientation", "location")
+    full_weights = {group: WEIGHTS_V2[group] for group in components}
+    if calibration:
+        legacy_scores = [
+            item.get("legacy_score", item["score"]) for item in components.values()
+        ]
+        detection["legacy_score"] = (
+            round(
+                float(np.average(legacy_scores, weights=list(full_weights.values()))), 1
+            )
+            if all(score is not None for score in legacy_scores)
+            else None
+        )
+    core_groups = ("handshape", "orientation", "location", "trajectory")
     core_weights = {group: WEIGHTS_V2[group] for group in core_groups}
     core_score_values = [components[group]["score"] for group in core_groups]
     core_score = (
@@ -208,13 +268,11 @@ def _detect_sample(sample, templates):
         else None
     )
     return {
-        "components": components,
-        "required_components": detection["required_components"],
-        "missing_required_components": detection["missing_required_components"],
+        **detection,
         "scoring_profiles": [
             {
                 "name": "full",
-                "weights": {group: WEIGHTS_V2[group] for group in components},
+                "weights": full_weights,
                 "score": detection["score"],
             },
             {
@@ -223,13 +281,12 @@ def _detect_sample(sample, templates):
                 "score": core_score,
             },
         ],
-        "dtw_distance": detection["dtw_distance"],
-        "deviation_policy": detection["deviation_policy"],
         "quality": {
             **detection["quality"],
             "status": (
                 "insufficient_tracking"
                 if detection.get("errors")
+                and isinstance(detection["errors"][0], str)
                 else "partial" if detection["missing_required_components"] else "usable"
             ),
             "image_dimensions": sample.get("image_dimensions"),
@@ -237,13 +294,31 @@ def _detect_sample(sample, templates):
     }
 
 
-def _detect_replay(
-    frames, clip, templates, image_width, image_height, *, assumed_dimensions=True
+def _make_replay_sample(
+    frames,
+    clip,
+    image_width,
+    image_height,
+    *,
+    assumed_dimensions,
+    target_label=None,
 ):
+    label = (
+        clip.get("sign")
+        or clip.get("label")
+        or clip.get("target_label")
+        or target_label
+    )
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("Replay clip must identify its target label")
+    if target_label is not None and label.strip().upper() != target_label.upper():
+        raise ValueError(
+            f"Replay label {label!r} does not match requested target {target_label!r}"
+        )
     sample = make_feature_sample(
         frames,
         fps=float(clip["fps"]),
-        label=str(clip.get("sign", TARGET_LABEL)).upper(),
+        label=label.strip().upper(),
         signer_id=str(clip.get("id", "replay")),
         target_frames=TARGET_FRAMES,
         image_width=image_width,
@@ -256,28 +331,52 @@ def _detect_replay(
         "aspect_ratio": round(float(image_width / image_height), 4),
         "assumed": assumed_dimensions,
     }
-    return _detect_sample(sample, templates)
+    return sample
 
 
-def _popsign_video_paths():
-    return sorted(path for path in VIDEO_DIR.glob("*.mp4") if path.is_file())
+def _detect_replay(
+    frames,
+    clip,
+    templates,
+    image_width,
+    image_height,
+    *,
+    assumed_dimensions=True,
+    calibration=None,
+    top_k=DEFAULT_TOP_K,
+    target_label=None,
+):
+    sample = _make_replay_sample(
+        frames,
+        clip,
+        image_width,
+        image_height,
+        assumed_dimensions=assumed_dimensions,
+        target_label=target_label,
+    )
+    return _detect_sample(sample, templates, calibration, top_k)
 
 
-def _signer_id_from_path(video_path):
+def _popsign_video_paths(paths):
+    return sorted(path for path in paths.video_dir.glob("*.mp4") if path.is_file())
+
+
+def _signer_id_from_path(video_path, target_label):
     parts = video_path.stem.split("-", 2)
-    if len(parts) < 2 or not parts[0] or parts[1].lower() != TARGET_LABEL.lower():
+    if len(parts) < 2 or not parts[0] or parts[1].lower() != target_label.lower():
         raise ValueError(
-            f"PopSign filename must start with '<signer>-{TARGET_LABEL}-': {video_path}"
+            f"PopSign filename must start with '<signer>-{target_label}-': {video_path}"
         )
     return parts[0]
 
 
-def _make_popsign_sample(frames, record):
+def _make_popsign_sample(frames, record, target_label):
     sample = make_feature_sample(
         frames,
         fps=record["fps"],
-        label=TARGET_LABEL,
+        label=target_label,
         signer_id=record["signer_id"],
+        handedness=record.get("handedness"),
         target_frames=TARGET_FRAMES,
         image_width=record["image_width"],
         image_height=record["image_height"],
@@ -295,7 +394,7 @@ def _make_popsign_sample(frames, record):
     return sample
 
 
-def _save_popsign_clips(records):
+def _save_popsign_clips(records, paths):
     arrays = {}
     clips = []
     for index, record in enumerate(records):
@@ -306,7 +405,9 @@ def _save_popsign_clips(records):
                 "array_key": array_key,
                 "video": record["video"],
                 "signer_id": record["signer_id"],
-                "label": TARGET_LABEL,
+                "handedness": record["handedness"],
+                "image_mirrored": record["image_mirrored"],
+                "label": paths.label,
                 "repetition": 1,
                 "start_frame": 0,
                 "end_frame": len(record["frames"]),
@@ -316,11 +417,13 @@ def _save_popsign_clips(records):
                 "image_height": record["image_height"],
             }
         )
-    np.savez_compressed(POPSIGN_CLIPS_PATH, **arrays)
-    POPSIGN_CLIPS_METADATA_PATH.write_text(
+    np.savez_compressed(paths.clips_path, **arrays)
+    paths.clips_metadata_path.write_text(
         json.dumps(
             {
                 "method": TEMPLATE_METHOD,
+                "target_label": paths.label,
+                "image_mirrored": records[0]["image_mirrored"],
                 "clips": clips,
             },
             ensure_ascii=False,
@@ -333,12 +436,18 @@ def _save_popsign_clips(records):
 
 
 def _save_template_metadata(
-    video_dimensions, video_paths, template_sample_count, template_video_count
+    paths,
+    video_dimensions,
+    video_paths,
+    template_sample_count,
+    template_video_count,
+    image_mirrored,
 ):
-    TEMPLATE_METADATA_PATH.write_text(
+    paths.template_metadata_path.write_text(
         json.dumps(
             {
                 "method": TEMPLATE_METHOD,
+                "target_label": paths.label,
                 "schema_version": SCHEMA_VERSION_V2,
                 "target_frames": TARGET_FRAMES,
                 "video_dimensions": _jsonable(video_dimensions),
@@ -346,6 +455,7 @@ def _save_template_metadata(
                 "source_video_count": len(video_paths),
                 "template_video_count": template_video_count,
                 "template_sample_count": template_sample_count,
+                "image_mirrored": image_mirrored,
                 "preprocess_options": POPSIGN_PREPROCESS_OPTIONS,
             },
             indent=2,
@@ -356,123 +466,207 @@ def _save_template_metadata(
     )
 
 
-def _has_popsign_template(video_paths):
+def _has_popsign_template(video_paths, paths, image_mirrored):
     if not (
-        TEMPLATE_PATH.is_file()
-        and TEMPLATE_METADATA_PATH.is_file()
-        and POPSIGN_CLIPS_PATH.is_file()
-        and POPSIGN_CLIPS_METADATA_PATH.is_file()
+        paths.template_path.is_file()
+        and paths.template_metadata_path.is_file()
+        and paths.clips_path.is_file()
+        and paths.clips_metadata_path.is_file()
     ):
         return False
-    metadata = json.loads(TEMPLATE_METADATA_PATH.read_text(encoding="utf-8"))
-    clips_metadata = json.loads(POPSIGN_CLIPS_METADATA_PATH.read_text(encoding="utf-8"))
+    metadata = json.loads(paths.template_metadata_path.read_text(encoding="utf-8"))
+    clips_metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
     return (
         metadata.get("method") == TEMPLATE_METHOD
+        and metadata.get("target_label") == paths.label
         and metadata.get("schema_version") == SCHEMA_VERSION_V2
         and metadata.get("target_frames") == TARGET_FRAMES
+        and metadata.get("image_mirrored") is image_mirrored
         and metadata.get("preprocess_options") == POPSIGN_PREPROCESS_OPTIONS
         and metadata.get("video_paths")
         == [str(path.relative_to(ROOT)) for path in video_paths]
         and clips_metadata.get("method") == TEMPLATE_METHOD
+        and clips_metadata.get("target_label") == paths.label
+        and clips_metadata.get("image_mirrored") is image_mirrored
     )
 
 
-def main():
+def _load_scoring_calibration(paths):
+    path = paths.template_path.with_suffix(".scoring.json")
+    sources = (paths.template_path, paths.clips_path, paths.clips_metadata_path)
+    fingerprint = [TEMPLATE_METHOD, *[source.stat().st_mtime_ns for source in sources]]
+    if path.exists():
+        cache = json.loads(path.read_text(encoding="utf-8"))
+        if cache.get("version") == 6 and cache.get("sources") == fingerprint:
+            return cache["calibration"]
+
+    metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
+    with np.load(paths.clips_path, allow_pickle=False) as archive:
+        samples = [
+            _make_popsign_sample(archive[record["array_key"]], record, paths.label)
+            for record in metadata["clips"]
+        ]
+    print(f"Fitting scoring calibration with signer-held-out folds from {len(samples)} clips")
+    calibration = fit_scoring_calibration(samples, TARGET_FRAMES)
+    path.write_text(
+        json.dumps(
+            {"version": 6, "sources": fingerprint, "calibration": calibration}, indent=2
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return calibration
+
+
+def _apply_bad_calibration(templates, baselines, test_video, paths):
+    bad_samples = []
+    for stem in dict.fromkeys(BAD_CALIBRATION_CLIPS):
+        if stem == test_video.stem:
+            continue
+        path = paths.test_output_dir / f"{stem}.landmarks.json"
+        replay = json.loads(path.read_text(encoding="utf-8-sig"))
+        frames, clip = _replay_landmarks(replay)
+        bad_samples.append(
+            _make_replay_sample(
+                frames,
+                clip,
+                replay["image_width"],
+                replay["image_height"],
+                assumed_dimensions=False,
+                target_label=paths.label,
+            )
+        )
+    return fit_bad_rmse(bad_samples, templates, baselines)
+
+
+def _available_labels():
+    labels = []
+    if not DATASET_ROOT.is_dir():
+        return labels
+    for video_dir in sorted(DATASET_ROOT.iterdir()):
+        if not video_dir.is_dir() or video_dir.name.endswith("_test"):
+            continue
+        test_dir = DATASET_ROOT / f"{video_dir.name}_test"
+        if (
+            video_dir.name.isascii()
+            and video_dir.name.isalpha()
+            and any(video_dir.glob("*.mp4"))
+            and test_dir.is_dir()
+            and any(test_dir.glob("*.mp4"))
+        ):
+            labels.append(video_dir.name.upper())
+    return labels
+
+
+def _run_label(paths, test_video_index, top_k, image_mirrored):
     test_videos = sorted(
-        path for path in TEST_VIDEO_DIR.glob("*.mp4") if path.is_file()
+        path for path in paths.test_video_dir.glob("*.mp4") if path.is_file()
     )
     if not test_videos:
-        raise FileNotFoundError(f"No MP4 clips found in {TEST_VIDEO_DIR}")
-    if not 0 <= TEST_VIDEO_INDEX < len(test_videos):
+        raise FileNotFoundError(f"No MP4 clips found in {paths.test_video_dir}")
+    if not 0 <= test_video_index < len(test_videos):
         raise ValueError(
-            f"TEST_VIDEO_INDEX must be between 0 and {len(test_videos) - 1}"
+            f"Test video index for {paths.label} must be between 0 and "
+            f"{len(test_videos) - 1}"
         )
-    test_video = test_videos[TEST_VIDEO_INDEX]
-    replay_path = TEST_OUTPUT_DIR / f"{test_video.stem}.landmarks.json"
-    output_path = TEST_OUTPUT_DIR / f"{test_video.stem}.error_detection.json"
+    test_video = test_videos[test_video_index]
+    paths.test_output_dir.mkdir(parents=True, exist_ok=True)
+    replay_path = paths.test_output_dir / f"{test_video.stem}.landmarks.json"
+    output_path = paths.test_output_dir / f"{test_video.stem}.error_detection.json"
 
-    video_paths = _popsign_video_paths()
-    if _has_popsign_template(video_paths):
-        templates = load_templates(TEMPLATE_PATH)
+    video_paths = _popsign_video_paths(paths)
+    if _has_popsign_template(video_paths, paths, image_mirrored):
+        templates = load_templates(paths.template_path)
         if int(templates["schema_version"]) != SCHEMA_VERSION_V2:
             raise ValueError(
-                f"{TEMPLATE_PATH} must use feature schema v{SCHEMA_VERSION_V2}"
+                f"{paths.template_path} must use feature schema v{SCHEMA_VERSION_V2}"
             )
         if int(templates["target_frames"]) != TARGET_FRAMES:
-            raise ValueError(f"{TEMPLATE_PATH} must use target_frames={TARGET_FRAMES}")
-        if TARGET_LABEL not in [str(label) for label in templates["labels"].tolist()]:
             raise ValueError(
-                f"{TEMPLATE_PATH} does not contain a {TARGET_LABEL} template"
+                f"{paths.template_path} must use target_frames={TARGET_FRAMES}"
+            )
+        if paths.label not in [str(label) for label in templates["labels"].tolist()]:
+            raise ValueError(
+                f"{paths.template_path} does not contain a {paths.label} template"
             )
         template_metadata = json.loads(
-            TEMPLATE_METADATA_PATH.read_text(encoding="utf-8")
+            paths.template_metadata_path.read_text(encoding="utf-8")
         )
         if int(np.asarray(templates["sample_counts"]).sum()) != int(
             template_metadata["template_sample_count"]
         ):
             raise ValueError(
-                f"{TEMPLATE_PATH} sample count does not match its metadata"
+                f"{paths.template_path} sample count does not match its metadata"
             )
     else:
         if not video_paths:
-            raise FileNotFoundError(f"No PopSign MP4 clips found in {VIDEO_DIR}")
+            raise FileNotFoundError(f"No PopSign MP4 clips found in {paths.video_dir}")
         training_samples = []
         clip_records = []
         for video_path in video_paths:
-            frames, fps, width, height = extract_video_landmarks(video_path)
+            frames, fps, width, height = extract_video_landmarks(
+                video_path, image_mirrored=image_mirrored
+            )
             record = {
                 "array_key": f"frames_{len(clip_records):04d}",
                 "video": str(video_path.relative_to(ROOT)),
-                "signer_id": _signer_id_from_path(video_path),
+                "signer_id": _signer_id_from_path(video_path, paths.label),
                 "fps": fps,
                 "image_width": width,
                 "image_height": height,
                 "frames": frames,
+                "image_mirrored": image_mirrored,
             }
             try:
-                sample = _make_popsign_sample(frames, record)
+                sample = _make_popsign_sample(frames, record, paths.label)
             except InsufficientHandDataError as exc:
                 print(f"Skipping {video_path.name}: {exc}")
                 continue
+            record["handedness"] = sample["handedness"]
             clip_records.append(record)
             training_samples.append(sample)
 
         if not training_samples:
             raise ValueError(
-                f"No usable hand-landmark samples were found in {VIDEO_DIR}"
+                f"No usable hand-landmark samples were found in {paths.video_dir}"
             )
 
-        # Preserve raw landmark sequences for every source clip.
-        _save_popsign_clips(clip_records)
+        _save_popsign_clips(clip_records, paths)
         templates = build_dynamic_templates(
             training_samples,
             target_frames=TARGET_FRAMES,
             schema_version=SCHEMA_VERSION_V2,
         )
-        save_templates(TEMPLATE_PATH, templates)
+        save_templates(paths.template_path, templates)
         template_video_dimensions = [
             (record["image_width"], record["image_height"]) for record in clip_records
         ]
         _save_template_metadata(
+            paths,
             template_video_dimensions,
             video_paths,
             int(np.asarray(templates["sample_counts"]).sum()),
             len(clip_records),
+            image_mirrored,
         )
         template_metadata = json.loads(
-            TEMPLATE_METADATA_PATH.read_text(encoding="utf-8")
+            paths.template_metadata_path.read_text(encoding="utf-8")
         )
 
-    _save_video_replay(test_video, replay_path)
+    calibration = _apply_bad_calibration(
+        templates, _load_scoring_calibration(paths), test_video, paths
+    ).get(paths.label)
+    _save_video_replay(test_video, replay_path, paths.label, image_mirrored)
     replay = json.loads(replay_path.read_text(encoding="utf-8"))
     replay_frames, clip = _replay_landmarks(replay)
     output = {
-        "template": str(TEMPLATE_PATH.relative_to(ROOT)),
+        "template": str(paths.template_path.relative_to(ROOT)),
         "template_summary": {
             "source_video_count": template_metadata["source_video_count"],
             "template_video_count": template_metadata["template_video_count"],
             "template_sample_count": template_metadata["template_sample_count"],
         },
+        "scoring_calibration": calibration,
         "replay": [
             {
                 "source": replay_path.relative_to(ROOT).as_posix(),
@@ -486,6 +680,9 @@ def main():
                     replay["image_width"],
                     replay["image_height"],
                     assumed_dimensions=False,
+                    calibration=calibration,
+                    top_k=top_k,
+                    target_label=paths.label,
                 ),
             },
         ],
@@ -501,8 +698,66 @@ def main():
         + "\n",
         encoding="utf-8",
     )
-    print(f"Landmark JSON: {replay_path}")
-    print(f"Error detection JSON: {output_path}")
+    print(f"[{paths.label}] Landmark JSON: {replay_path}")
+    print(f"[{paths.label}] Error detection JSON: {output_path}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Build per-label ASL templates and score held-out attempts."
+    )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--label",
+        help="One ASCII-letter label to evaluate (default: HELLO)",
+    )
+    selection.add_argument(
+        "--all-labels",
+        action="store_true",
+        help="Evaluate labels that have both training and *_test PopSign folders",
+    )
+    parser.add_argument(
+        "--test-video-index",
+        type=int,
+        help="Sorted held-out video index; defaults to 6 for one label and 0 for all",
+    )
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        default=DEFAULT_TOP_K,
+        help=f"Maximum deviations per component (default: {DEFAULT_TOP_K})",
+    )
+    parser.add_argument(
+        "--image-mirrored",
+        action="store_true",
+        default=DEFAULT_IMAGE_MIRRORED,
+        help="Set when source videos were mirrored before landmark extraction",
+    )
+    args = parser.parse_args(argv)
+    if args.top_k < 1:
+        parser.error("--top-k must be positive")
+
+    if args.all_labels:
+        labels = _available_labels()
+        if not labels:
+            raise FileNotFoundError(
+                f"No labels with training and test clips were found in {DATASET_ROOT}"
+            )
+        default_index = 0
+    else:
+        labels = [args.label or DEFAULT_TARGET_LABEL]
+        default_index = DEFAULT_TEST_VIDEO_INDEX
+
+    test_video_index = (
+        args.test_video_index if args.test_video_index is not None else default_index
+    )
+    for label in labels:
+        _run_label(
+            _paths_for_label(label),
+            test_video_index,
+            args.top_k,
+            args.image_mirrored,
+        )
 
 
 if __name__ == "__main__":

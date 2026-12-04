@@ -1,5 +1,6 @@
 {
   "method": "popsign_all_clips_v1",
+  "target_label": "HELLO",
   "schema_version": 2,
   "target_frames": 32,
   "video_dimensions": [

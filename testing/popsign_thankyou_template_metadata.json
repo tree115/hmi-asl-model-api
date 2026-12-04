@@ -1,0 +1,169 @@
+{
+  "method": "popsign_all_clips_v4_hand_fallback",
+  "target_label": "THANKYOU",
+  "schema_version": 2,
+  "target_frames": 32,
+  "video_dimensions": [
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1080.0,
+      1920.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ]
+  ],
+  "video_paths": [
+    "dataset\\popsign\\thankyou\\4a.6001-thankyou-2022_12_16_00_12_19.182-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.7003-thankyou-2022_12_26_18_23_38.840-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.7003-thankyou-2022_12_27_11_00_19.353-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.7005-thankyou-2023_01_06_21_21_20.693-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8012-thankyou-2023_01_04_21_35_22.215-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8014-thankyou-2023_01_06_15_03_39.825-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8017-thankyou-2023_02_01_02_35_35.844-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8021-thankyou-2023_01_13_18_01_33.408-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8021-thankyou-2023_01_14_14_14_59.944-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8022-thankyou-2023_01_11_19_02_09.432-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8027-thankyou-2023_01_12_12_47_36.197-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8027-thankyou-2023_01_12_18_09_03.162-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8028-thankyou-2023_01_10_20_35_19.101-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8028-thankyou-2023_01_12_18_38_18.635-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8030-thankyou-2023_01_28_19_06_57.475-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8053-thankyou-2023_01_28_19_35_58.953-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8053-thankyou-2023_01_29_17_52_44.730-0.mp4",
+    "dataset\\popsign\\thankyou\\4a.8053-thankyou-2023_01_29_22_05_51.439-1.mp4",
+    "dataset\\popsign\\thankyou\\4a.8902-thankyou-2023_01_28_20_10_30.613-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.7042-thankyou-2023_01_26_11_09_09.808-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.7042-thankyou-2023_01_26_15_43_49.586-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.7042-thankyou-2023_01_27_16_09_05.406-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.7043-thankyou-2023_01_25_20_27_40.234-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.7043-thankyou-2023_01_26_09_27_11.618-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8040-thankyou-2023_01_25_17_22_12.261-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8040-thankyou-2023_01_26_00_37_34.023-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8044-thankyou-2023_01_28_08_26_34.940-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8046-thankyou-2023_01_30_05_01_11.362-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8049-thankyou-2023_01_26_10_09_24.057-0.mp4",
+    "dataset\\popsign\\thankyou\\gtsignstudy4a.8050-thankyou-2023_01_30_17_23_38.367-0.mp4"
+  ],
+  "source_video_count": 30,
+  "template_video_count": 30,
+  "template_sample_count": 30,
+  "image_mirrored": false,
+  "preprocess_options": {
+    "max_gap": 8,
+    "motion_threshold": 0.1,
+    "max_missing_ratio": 0.7
+  }
+}

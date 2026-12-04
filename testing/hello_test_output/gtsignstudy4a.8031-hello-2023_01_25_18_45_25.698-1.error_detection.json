@@ -5,6 +5,53 @@
     "template_video_count": 30,
     "template_sample_count": 30
   },
+  "scoring_calibration": {
+    "handshape": {
+      "base_rmse": 0.6785333203250566,
+      "p90_rmse": 1.2168922607741293,
+      "bad_rmse": 1.939431001311889,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.08045050055617357,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "orientation": {
+      "base_rmse": 0.4997811539309451,
+      "p90_rmse": 1.3976957200081366,
+      "bad_rmse": 2.204348862654452,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.15312500000000012,
+      "sample_count": 30,
+      "bad_sample_count": 0
+    },
+    "location": {
+      "base_rmse": 0.6908814505619238,
+      "p90_rmse": 1.3028565086851096,
+      "bad_rmse": 1.9210544712974535,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.13318750000000001,
+      "sample_count": 22,
+      "bad_sample_count": 0
+    },
+    "movement": {
+      "base_rmse": 0.7763287332102478,
+      "p90_rmse": 1.2673678795283911,
+      "bad_rmse": 1.8960882736626452,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.11637318647458852,
+      "sample_count": 18,
+      "bad_sample_count": 0
+    },
+    "duration": {
+      "base_rmse": 0.501015284725091,
+      "p90_rmse": 1.4455022008108698,
+      "bad_rmse": 2.438688713995091,
+      "bad_rmse_source": "positive_p95_plus_margin",
+      "expected_outlier_rate": 0.0,
+      "sample_count": 30,
+      "bad_sample_count": 0
+    }
+  },
   "replay": [
     {
       "source": "testing/hello_test_output/gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1.landmarks.json",
@@ -14,42 +61,43 @@
       "error_detection": {
         "components": {
           "handshape": {
-            "score": 85.7,
-            "deviations": []
+            "score": 100.0,
+            "deviations": [],
+            "legacy_score": 85.7,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.5732282364039534,
+              "outlier_rate": 0.0,
+              "tracking_coverage": 1.0
+            }
           },
           "orientation": {
-            "score": 89.9,
-            "deviations": []
+            "score": 100.0,
+            "deviations": [],
+            "legacy_score": 89.9,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.47099827261789656,
+              "outlier_rate": 0.0,
+              "tracking_coverage": 1.0
+            }
           },
           "location": {
-            "score": 85.3,
-            "deviations": [
-              {
-                "feature": "dominant_wrist_forehead_x",
-                "time_step": 3,
-                "reference": 0.5224,
-                "actual": 0.306,
-                "delta": -0.2163,
-                "unit": "normalized",
-                "z_score": -2.12,
-                "direction": "lower",
-                "severity": "minor"
-              },
-              {
-                "feature": "pose_right_shoulder_x",
-                "time_step": 9,
-                "reference": -0.5019,
-                "actual": -0.548,
-                "delta": -0.0461,
-                "unit": "normalized",
-                "z_score": -2.07,
-                "direction": "lower",
-                "severity": "minor"
-              }
-            ]
+            "score": 99.7,
+            "deviations": [],
+            "legacy_score": 85.3,
+            "template_fit_score": 99.7,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.7120133956364685,
+              "outlier_rate": 0.0013392857142857143,
+              "tracking_coverage": 1.0
+            }
           },
           "movement": {
-            "score": 80.7,
+            "score": 100.0,
             "deviations": [
               {
                 "feature": "velocity_pose_right_shoulder_x",
@@ -60,7 +108,8 @@
                 "unit": "normalized_per_frame",
                 "z_score": -5.87,
                 "direction": "lower",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 2.9986
               },
               {
                 "feature": "velocity_pose_right_ear_x",
@@ -71,7 +120,8 @@
                 "unit": "normalized_per_frame",
                 "z_score": -5.46,
                 "direction": "lower",
-                "severity": "major"
+                "severity": "major",
+                "contribution": 1.7093
               },
               {
                 "feature": "velocity_pose_right_elbow_y",
@@ -82,15 +132,31 @@
                 "unit": "normalized_per_frame",
                 "z_score": 3.46,
                 "direction": "higher",
-                "severity": "moderate"
+                "severity": "moderate",
+                "contribution": 0.3417
               }
-            ]
+            ],
+            "legacy_score": 80.7,
+            "template_fit_score": 100.0,
+            "core_penalty": 0,
+            "scoring_metrics": {
+              "rmse": 0.6660198620973167,
+              "outlier_rate": 0.015308641975308642,
+              "tracking_coverage": 0.9375
+            }
           },
           "duration": {
-            "score": 77.8,
-            "deviations": []
+            "score": 95.9,
+            "deviations": [],
+            "legacy_score": 77.8,
+            "template_fit_score": 95.9,
+            "scoring_metrics": {
+              "rmse": 0.8890623150225372,
+              "outlier_rate": 0.0
+            }
           }
         },
+        "dtw_distance": 0.4191,
         "required_components": [
           "handshape",
           "orientation",
@@ -99,40 +165,6 @@
           "duration"
         ],
         "missing_required_components": [],
-        "scoring_profiles": [
-          {
-            "name": "full",
-            "weights": {
-              "handshape": 0.35,
-              "orientation": 0.15,
-              "location": 0.2,
-              "movement": 0.2,
-              "duration": 0.1
-            },
-            "score": 84.5
-          },
-          {
-            "name": "phonological_core",
-            "weights": {
-              "handshape": 0.35,
-              "orientation": 0.15,
-              "location": 0.2
-            },
-            "score": 86.5
-          }
-        ],
-        "dtw_distance": 0.4191,
-        "deviation_policy": {
-          "selection": "largest_absolute_z_score",
-          "threshold_abs_z": 2.0,
-          "max_items_per_component": 3,
-          "severity_thresholds": {
-            "minor": "2 < |z| < 3",
-            "moderate": "3 <= |z| < 5",
-            "major": "|z| >= 5"
-          },
-          "distinct_features_only": true
-        },
         "quality": {
           "coverage": {
             "dominant_hand_present": 1.0,
@@ -170,7 +202,54 @@
             "aspect_ratio": 0.5625,
             "assumed": false
           }
-        }
+        },
+        "deviation_policy": {
+          "selection": "weighted_sustained_or_peak",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 5,
+          "severity_thresholds": {
+            "minor": "2 <= |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true,
+          "minimum_consecutive_steps": 3,
+          "immediate_abs_z": 3.0,
+          "display_score_cap_with_deviation": 92.0,
+          "minimum_feature_role_for_cap": 1.0,
+          "calibrated_components": [
+            "handshape",
+            "orientation",
+            "location",
+            "movement",
+            "duration"
+          ]
+        },
+        "score": 99.5,
+        "template_fit_score": 99.5,
+        "legacy_score": 84.5,
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 99.5
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 99.9
+          }
+        ]
       }
     }
   ]

@@ -11,6 +11,7 @@ from errors.error_detection_dynamic import (
     SCHEMA_VERSION_V2,
     STD_MIN,
     V2_FACE_START,
+    _summarize_error_groups,
     detect_errors,
     load_templates,
 )
@@ -69,6 +70,130 @@ def _raw_landmark_sequence():
 
 
 class DynamicTemplateTests(unittest.TestCase):
+    def test_error_summaries_separate_positions_relations_and_movement(self):
+        components = {
+            "location": {
+                "deviations": [
+                    {
+                        "feature": "dominant_middle_tip_y",
+                        "delta": -0.6,
+                        "z_score": -2.5,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "dominant_wrist_y",
+                        "delta": -0.4,
+                        "z_score": -2.2,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "pose_right_wrist_y",
+                        "delta": -0.4,
+                        "z_score": -3.1,
+                        "severity": "moderate",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "pose_right_elbow_y",
+                        "delta": -0.2,
+                        "z_score": -2.9,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "dominant_wrist_nose_y",
+                        "delta": 0.5,
+                        "z_score": 2.3,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "dominant_wrist_chin_y",
+                        "delta": 0.4,
+                        "z_score": 2.0,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "pose_left_ear_y",
+                        "delta": -0.1,
+                        "z_score": -2.0,
+                        "severity": "minor",
+                        "status": "needs_review",
+                    },
+                ],
+                "error_threshold_reliable": False,
+                "scoring_metrics": {"tracking_coverage": 1.0},
+            },
+            "movement": {
+                "deviations": [
+                    {
+                        "feature": "velocity_dominant_index_tip_x",
+                        "delta": 2.2,
+                        "z_score": 5.1,
+                        "severity": "major",
+                        "status": "needs_review",
+                    },
+                    {
+                        "feature": "velocity_pose_right_wrist_y",
+                        "delta": -7.0,
+                        "z_score": -6.6,
+                        "severity": "major",
+                        "status": "needs_review",
+                    },
+                ],
+                "error_threshold_reliable": False,
+                "scoring_metrics": {"tracking_coverage": 0.96},
+            },
+        }
+
+        errors = _summarize_error_groups(
+            components,
+            [],
+            {
+                "coverage": {
+                    "dominant_hand_present": 1.0,
+                    "pose_present": 1.0,
+                    "face_anchors_present": 1.0,
+                }
+            },
+        )
+
+        self.assertEqual(
+            [error["measurement_type"] for error in errors],
+            [
+                "shoulder_relative_position",
+                "hand_face_relation",
+                "arm_posture",
+            ],
+        )
+        self.assertEqual(errors[0]["body_part"], "hand")
+        self.assertEqual(errors[0]["direction"], "higher")
+        self.assertEqual(
+            errors[0]["evidence_features"],
+            ["dominant_middle_tip_y", "dominant_wrist_y"],
+        )
+        self.assertEqual(errors[1]["reference_body_part"], "face")
+        self.assertEqual(errors[1]["direction"], "lower")
+        self.assertEqual(errors[1]["confidence"], 1.0)
+        self.assertEqual(errors[2]["body_part"], "arm")
+        self.assertEqual(errors[2]["evidence_features"], [
+            "pose_right_elbow_y",
+            "pose_right_wrist_y",
+        ])
+        self.assertEqual([error["confidence"] for error in errors], [1.0, 1.0, 1.0])
+        self.assertTrue(all(not error["calibration_reliable"] for error in errors))
+        self.assertTrue(all(error["status"] == "needs_review" for error in errors))
+        self.assertTrue(
+            all(
+                "pose_left_ear_y" not in error["evidence_features"]
+                and "velocity_dominant_index_tip_x" not in error["evidence_features"]
+                for error in errors
+            )
+        )
+
     def test_raw_landmarks_become_a_61d_sample_with_duration_and_movement(self):
         sample = make_feature_sample(
             _raw_landmark_sequence(),

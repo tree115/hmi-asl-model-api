@@ -1,0 +1,60 @@
+{
+  "version": 3,
+  "sources": [
+    1796311414855864400,
+    1796311412182513500,
+    1796311412188747800
+  ],
+  "calibration": {
+    "HELLO": {
+      "handshape": {
+        "base_rmse": 0.6785333203250566,
+        "p90_rmse": 1.2168922607741293,
+        "bad_rmse": 1.939431001311889,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.08045050055617357,
+        "sample_count": 22
+      },
+      "orientation": {
+        "base_rmse": 0.4997811539309451,
+        "p90_rmse": 1.3976957200081366,
+        "bad_rmse": 2.204348862654452,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.15312500000000012,
+        "sample_count": 30
+      },
+      "location": {
+        "base_rmse": 0.6908814505619238,
+        "p90_rmse": 1.3028565086851096,
+        "bad_rmse": 1.9210544712974535,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.13318750000000001,
+        "sample_count": 22
+      },
+      "trajectory": {
+        "base_rmse": 0.6177222304526677,
+        "p90_rmse": 1.470775288381178,
+        "bad_rmse": 2.0941009587938684,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.19489247311827965,
+        "sample_count": 22
+      },
+      "movement": {
+        "base_rmse": 0.7763287332102478,
+        "p90_rmse": 1.2673678795283911,
+        "bad_rmse": 1.8960882736626452,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.11637318647458852,
+        "sample_count": 18
+      },
+      "duration": {
+        "base_rmse": 0.501015284725091,
+        "p90_rmse": 1.4455022008108698,
+        "bad_rmse": 2.438688713995091,
+        "bad_rmse_source": "positive_p95_plus_margin",
+        "expected_outlier_rate": 0.0,
+        "sample_count": 30
+      }
+    }
+  }
+}
