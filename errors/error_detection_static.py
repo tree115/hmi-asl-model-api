@@ -65,13 +65,35 @@ def _score(z):
     return 100 * (1 - min(rmse, 4) / 4)
 
 
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+
+
+def _finger_scores(z):
+    """{ngón: {"score": 0-100, "max_abs_z": ...}} trên các đặc trưng hình dạng liên quan ngón đó."""
+    out = {}
+    for finger in FINGERS:
+        idx = [
+            i for i, meta in HANDSHAPE_FEATURES.items()
+            if finger in (meta.get("finger") or "").split("_")
+        ]
+        zf = z[idx]
+        out[finger] = {
+            "score": round(float(_score(zf)), 1),
+            "max_abs_z": round(float(np.abs(zf).max()), 2),
+        }
+    return out
+
+
 def detect_errors(
     x,
     target,
     templates,
     names=None,
     use=("handshape", "orientation", "location"),
+    max_deviations=1,
 ):
+    """max_deviations: số đặc trưng lệch (|z| > 2) tối đa giữ lại mỗi nhóm, lệch nhất trước;
+    None = giữ hết. Mặc định 1 như trước; /api/v1/ai/feedback lấy hết để gom gợi ý."""
     x = np.asarray(x, dtype=float)
     if x.shape != (FEATURE_COUNT,):
         raise ValueError(f"x phải có đúng {FEATURE_COUNT} đặc trưng")
@@ -109,8 +131,7 @@ def detect_errors(
         zg = z[ks]
         component_deviations = []
         bad = [k for k in np.argsort(-np.abs(zg)) if abs(zg[k]) > 2]
-        if bad:
-            k = bad[0]
+        for k in bad if max_deviations is None else bad[:max_deviations]:
             gi = int(ks[k])
             metadata = FEATURES[gi]
             scale = metadata["scale"]
@@ -133,7 +154,13 @@ def detect_errors(
         result["components"][g] = {
             "score": round(float(_score(zg)), 1),
             "deviations": component_deviations,
+            # Trung bình |z| của 2 đặc trưng lệch nhất: so được giữa các nhóm có số
+            # đặc trưng khác nhau (điểm score thì không). Dùng để chọn thành phần sai chính.
+            "strength": round(float(np.sort(np.abs(zg))[-2:].mean()), 2),
         }
+        if g == "handshape":
+            # Điểm từng ngón (ý tưởng nhánh Tuyen): đặc trưng giữa hai ngón tính cho cả hai.
+            result["components"][g]["fingers"] = _finger_scores(z)
 
     w = np.array([WEIGHTS[g] for g in use])
     s = np.array([result["components"][g]["score"] for g in use])
@@ -147,9 +174,12 @@ def main(
     templates,
     names=None,
     use=("handshape", "orientation", "location"),
+    max_deviations=1,
 ):
     """Detect feature deviations using templates prepared and saved separately."""
-    return detect_errors(features, target, templates, names=names, use=use)
+    return detect_errors(
+        features, target, templates, names=names, use=use, max_deviations=max_deviations
+    )
 
 
 # Ví dụ output: mỗi thành phần chỉ giữ đặc trưng có |z_score| lớn nhất.

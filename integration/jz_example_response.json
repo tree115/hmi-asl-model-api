@@ -1,5 +1,5 @@
 {
-  "request_id": "8f2718bb-dd59-495e-a8b6-b61fc35a47c0",
+  "request_id": "42e89d3f-2a86-469c-8532-c2d2a902fcc1",
   "model_version": "onnx-alphabet-45ff2c0e2692+motion-v4",
   "feature_version": "skeleton_rgb96_canvas192_fill07_pixel_aspect_v1",
   "status": "recognized",
@@ -14,7 +14,7 @@
   "error_type": null,
   "diagnosis_supported": false,
   "update_error_history": false,
-  "processing_ms": 391.7658999853302,
+  "processing_ms": 367.0363000128418,
   "recognition_method": "trajectory_rules_v4",
   "motion_details": {
     "version": "trajectory_rules_v4",

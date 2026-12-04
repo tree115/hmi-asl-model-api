@@ -1,5 +1,5 @@
 {
-  "request_id": "e6bc7528-17c8-40eb-b7ad-3e0fc4e4d275",
+  "request_id": "e96579a8-39a4-4f77-b282-2a6185ea527a",
   "model_version": "onnx-alphabet-45ff2c0e2692+motion-v4",
   "feature_version": "skeleton_rgb96_canvas192_fill07_pixel_aspect_v1",
   "status": "recognized",
@@ -17,17 +17,17 @@
     },
     {
       "label": "T",
-      "score": 0.0013064425438642502
+      "score": 0.001306440681219101
     },
     {
       "label": "S",
-      "score": 0.0006697625503875315
+      "score": 0.0006697631906718016
     }
   ],
   "error_type": null,
   "diagnosis_supported": false,
   "update_error_history": false,
-  "processing_ms": 13.76409997465089,
+  "processing_ms": 6.59362506121397,
   "recognition_method": "static_classifier",
   "motion_details": null
 }

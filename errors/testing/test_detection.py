@@ -52,5 +52,30 @@ class ErrorDetectionTests(unittest.TestCase):
         print(serialized)
 
 
+    def test_max_deviations_keeps_more_sorted_by_z(self):
+        x = self.base.copy()
+        x[2] += 0.08  # z = 10
+        x[4] += 0.04  # z = 5
+        x[30] -= 0.03  # z = -3.75
+        default = main(x, "A", self.templates)["components"]["handshape"]["deviations"]
+        self.assertEqual([d["feature"] for d in default], ["index_pip_angle"])
+        devs = main(x, "A", self.templates, max_deviations=None)["components"]["handshape"]["deviations"]
+        self.assertEqual(
+            [d["feature"] for d in devs],
+            ["index_pip_angle", "middle_pip_angle", HANDSHAPE_FEATURES[30]["feature"]],
+        )
+        two = main(x, "A", self.templates, max_deviations=2)["components"]["handshape"]["deviations"]
+        self.assertEqual(len(two), 2)
+
+
+    def test_finger_scores(self):
+        x = self.base.copy()
+        x[2] += 0.08  # index_pip_angle z = 10
+        fingers = main(x, "A", self.templates)["components"]["handshape"]["fingers"]
+        self.assertEqual(set(fingers), {"thumb", "index", "middle", "ring", "pinky"})
+        self.assertAlmostEqual(fingers["index"]["max_abs_z"], 10.0, places=1)
+        self.assertEqual(min(fingers, key=lambda f: fingers[f]["score"]), "index")
+
+
 if __name__ == "__main__":
     unittest.main()
