@@ -15,6 +15,7 @@ from ai.gesturesign_features import landmarks as lm
 from errors.error_detection_dynamic import (
     SCHEMA_VERSION_V2,
     WEIGHTS_V2,
+    aggregate_v2_score,
     detect_errors,
     load_templates,
 )
@@ -26,18 +27,20 @@ from errors.feature_sample import (
     make_feature_sample,
     save_templates,
 )
+from errors.threshold_config import SCORING_CACHE_VERSION
 from features.landmark_extraction import extract_video_landmarks
 
 DATASET_ROOT = ROOT / "dataset" / "popsign"
 TESTING_ROOT = Path(__file__).resolve().parent
 DEFAULT_TARGET_LABEL = "HELLO"
-DEFAULT_TEST_VIDEO_INDEX = 2
+DEFAULT_TEST_VIDEO_INDEX = 5
 DEFAULT_TOP_K = 5
 # Stems of intentionally incorrect attempts with saved .landmarks.json files.
 # Keep the clips used for evaluation out of this list.
 BAD_CALIBRATION_CLIPS = []
 TARGET_FRAMES = 32
 TEMPLATE_METHOD = "popsign_all_clips_v4_hand_fallback"
+TEMPLATE_AGGREGATION_METHOD = "signer_balanced_dtw_palm_canonical_v2"
 DEFAULT_IMAGE_MIRRORED = False
 POPSIGN_PREPROCESS_OPTIONS = {
     "max_gap": 8,
@@ -259,14 +262,7 @@ def _detect_sample(sample, templates, calibration=None, top_k=DEFAULT_TOP_K):
         )
     core_groups = ("handshape", "orientation", "location", "trajectory")
     core_weights = {group: WEIGHTS_V2[group] for group in core_groups}
-    core_score_values = [components[group]["score"] for group in core_groups]
-    core_score = (
-        round(
-            float(np.average(core_score_values, weights=list(core_weights.values()))), 1
-        )
-        if all(value is not None for value in core_score_values)
-        else None
-    )
+    core_score = aggregate_v2_score(components, core_weights)
     return {
         **detection,
         "scoring_profiles": [
@@ -285,8 +281,7 @@ def _detect_sample(sample, templates, calibration=None, top_k=DEFAULT_TOP_K):
             **detection["quality"],
             "status": (
                 "insufficient_tracking"
-                if detection.get("errors")
-                and isinstance(detection["errors"][0], str)
+                if detection.get("errors") and isinstance(detection["errors"][0], str)
                 else "partial" if detection["missing_required_components"] else "usable"
             ),
             "image_dimensions": sample.get("image_dimensions"),
@@ -441,6 +436,7 @@ def _save_template_metadata(
     video_paths,
     template_sample_count,
     template_video_count,
+    template_signer_count,
     image_mirrored,
 ):
     paths.template_metadata_path.write_text(
@@ -455,6 +451,8 @@ def _save_template_metadata(
                 "source_video_count": len(video_paths),
                 "template_video_count": template_video_count,
                 "template_sample_count": template_sample_count,
+                "template_signer_count": template_signer_count,
+                "aggregation_method": TEMPLATE_AGGREGATION_METHOD,
                 "image_mirrored": image_mirrored,
                 "preprocess_options": POPSIGN_PREPROCESS_OPTIONS,
             },
@@ -481,6 +479,7 @@ def _has_popsign_template(video_paths, paths, image_mirrored):
         and metadata.get("target_label") == paths.label
         and metadata.get("schema_version") == SCHEMA_VERSION_V2
         and metadata.get("target_frames") == TARGET_FRAMES
+        and metadata.get("aggregation_method") == TEMPLATE_AGGREGATION_METHOD
         and metadata.get("image_mirrored") is image_mirrored
         and metadata.get("preprocess_options") == POPSIGN_PREPROCESS_OPTIONS
         and metadata.get("video_paths")
@@ -491,13 +490,68 @@ def _has_popsign_template(video_paths, paths, image_mirrored):
     )
 
 
-def _load_scoring_calibration(paths):
+def _load_cached_popsign_samples(video_paths, paths, image_mirrored):
+    if not (
+        paths.template_metadata_path.is_file()
+        and paths.clips_path.is_file()
+        and paths.clips_metadata_path.is_file()
+    ):
+        return None
+
+    template_metadata = json.loads(
+        paths.template_metadata_path.read_text(encoding="utf-8")
+    )
+    clips_metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
+    expected_videos = [str(path.relative_to(ROOT)) for path in video_paths]
+    clips = clips_metadata.get("clips", [])
+    cached_videos = [clip.get("video") for clip in clips]
+    if not (
+        template_metadata.get("method") == TEMPLATE_METHOD
+        and template_metadata.get("target_label") == paths.label
+        and template_metadata.get("video_paths") == expected_videos
+        and template_metadata.get("image_mirrored") is image_mirrored
+        and clips_metadata.get("method") == TEMPLATE_METHOD
+        and clips_metadata.get("target_label") == paths.label
+        and clips_metadata.get("image_mirrored") is image_mirrored
+        and clips
+        and len(clips) == template_metadata.get("template_video_count")
+        and all(video in expected_videos for video in cached_videos)
+    ):
+        return None
+
+    records = []
+    samples = []
+    with np.load(paths.clips_path, allow_pickle=False) as archive:
+        for clip in clips:
+            record = dict(clip)
+            record["frames"] = archive[record["array_key"]]
+            record["image_mirrored"] = image_mirrored
+            try:
+                sample = _make_popsign_sample(record["frames"], record, paths.label)
+            except InsufficientHandDataError:
+                continue
+            records.append(record)
+            samples.append(sample)
+    if not samples:
+        return None
+    return records, samples
+
+
+def _load_scoring_calibration(paths, templates):
     path = paths.template_path.with_suffix(".scoring.json")
     sources = (paths.template_path, paths.clips_path, paths.clips_metadata_path)
-    fingerprint = [TEMPLATE_METHOD, *[source.stat().st_mtime_ns for source in sources]]
+    fingerprint = [
+        TEMPLATE_METHOD,
+        TEMPLATE_AGGREGATION_METHOD,
+        *[source.stat().st_mtime_ns for source in sources],
+    ]
     if path.exists():
         cache = json.loads(path.read_text(encoding="utf-8"))
-        if cache.get("version") == 6 and cache.get("sources") == fingerprint:
+        if (
+            cache.get("version") == SCORING_CACHE_VERSION
+            and cache.get("sources") == fingerprint
+        ):
+            templates["geometric_spread"] = cache["geometric_spread"]
             return cache["calibration"]
 
     metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
@@ -506,11 +560,24 @@ def _load_scoring_calibration(paths):
             _make_popsign_sample(archive[record["array_key"]], record, paths.label)
             for record in metadata["clips"]
         ]
-    print(f"Fitting scoring calibration with signer-held-out folds from {len(samples)} clips")
-    calibration = fit_scoring_calibration(samples, TARGET_FRAMES)
+    print(
+        f"Fitting scoring calibration with signer-held-out folds from {len(samples)} clips"
+    )
+    spread = {}
+    calibration = fit_scoring_calibration(
+        samples, TARGET_FRAMES, geometric_spread=spread
+    )
+    templates["geometric_spread"] = spread
     path.write_text(
         json.dumps(
-            {"version": 6, "sources": fingerprint, "calibration": calibration}, indent=2
+            {
+                "version": SCORING_CACHE_VERSION,
+                "sources": fingerprint,
+                "template_mtime_ns": sources[0].stat().st_mtime_ns,
+                "calibration": calibration,
+                "geometric_spread": spread,
+            },
+            indent=2,
         )
         + "\n",
         encoding="utf-8",
@@ -598,40 +665,52 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
             raise ValueError(
                 f"{paths.template_path} sample count does not match its metadata"
             )
+        if int(np.asarray(templates["signer_counts"]).sum()) != int(
+            template_metadata["template_signer_count"]
+        ):
+            raise ValueError(
+                f"{paths.template_path} signer count does not match its metadata"
+            )
     else:
         if not video_paths:
             raise FileNotFoundError(f"No PopSign MP4 clips found in {paths.video_dir}")
-        training_samples = []
-        clip_records = []
-        for video_path in video_paths:
-            frames, fps, width, height = extract_video_landmarks(
-                video_path, image_mirrored=image_mirrored
-            )
-            record = {
-                "array_key": f"frames_{len(clip_records):04d}",
-                "video": str(video_path.relative_to(ROOT)),
-                "signer_id": _signer_id_from_path(video_path, paths.label),
-                "fps": fps,
-                "image_width": width,
-                "image_height": height,
-                "frames": frames,
-                "image_mirrored": image_mirrored,
-            }
-            try:
-                sample = _make_popsign_sample(frames, record, paths.label)
-            except InsufficientHandDataError as exc:
-                print(f"Skipping {video_path.name}: {exc}")
-                continue
-            record["handedness"] = sample["handedness"]
-            clip_records.append(record)
-            training_samples.append(sample)
+        cached_samples = _load_cached_popsign_samples(
+            video_paths, paths, image_mirrored
+        )
+        if cached_samples is None:
+            training_samples = []
+            clip_records = []
+            for video_path in video_paths:
+                frames, fps, width, height = extract_video_landmarks(
+                    video_path, image_mirrored=image_mirrored
+                )
+                record = {
+                    "array_key": f"frames_{len(clip_records):04d}",
+                    "video": str(video_path.relative_to(ROOT)),
+                    "signer_id": _signer_id_from_path(video_path, paths.label),
+                    "fps": fps,
+                    "image_width": width,
+                    "image_height": height,
+                    "frames": frames,
+                    "image_mirrored": image_mirrored,
+                }
+                try:
+                    sample = _make_popsign_sample(frames, record, paths.label)
+                except InsufficientHandDataError as exc:
+                    print(f"Skipping {video_path.name}: {exc}")
+                    continue
+                record["handedness"] = sample["handedness"]
+                clip_records.append(record)
+                training_samples.append(sample)
+            _save_popsign_clips(clip_records, paths)
+        else:
+            clip_records, training_samples = cached_samples
 
         if not training_samples:
             raise ValueError(
                 f"No usable hand-landmark samples were found in {paths.video_dir}"
             )
 
-        _save_popsign_clips(clip_records, paths)
         templates = build_dynamic_templates(
             training_samples,
             target_frames=TARGET_FRAMES,
@@ -647,6 +726,7 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
             video_paths,
             int(np.asarray(templates["sample_counts"]).sum()),
             len(clip_records),
+            int(np.asarray(templates["signer_counts"]).sum()),
             image_mirrored,
         )
         template_metadata = json.loads(
@@ -654,7 +734,7 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
         )
 
     calibration = _apply_bad_calibration(
-        templates, _load_scoring_calibration(paths), test_video, paths
+        templates, _load_scoring_calibration(paths, templates), test_video, paths
     ).get(paths.label)
     _save_video_replay(test_video, replay_path, paths.label, image_mirrored)
     replay = json.loads(replay_path.read_text(encoding="utf-8"))
@@ -665,6 +745,7 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
             "source_video_count": template_metadata["source_video_count"],
             "template_video_count": template_metadata["template_video_count"],
             "template_sample_count": template_metadata["template_sample_count"],
+            "template_signer_count": template_metadata["template_signer_count"],
         },
         "scoring_calibration": calibration,
         "replay": [

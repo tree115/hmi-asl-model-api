@@ -324,7 +324,7 @@ class Engine:
 class Error:
     @staticmethod
     @lru_cache(maxsize=4)
-    def _load_templates(path, modified_time_ns):
+    def _load_templates(path, modified_time_ns, scoring_modified_time_ns=None):
         return load_templates(path)
 
     @staticmethod
@@ -410,8 +410,13 @@ class Error:
             )
 
         try:
+            path = path.resolve()
+            try:
+                scoring_mtime_ns = path.with_suffix(".scoring.json").stat().st_mtime_ns
+            except FileNotFoundError:
+                scoring_mtime_ns = None
             templates = Error._load_templates(
-                str(path.resolve()), path.stat().st_mtime_ns
+                str(path), path.stat().st_mtime_ns, scoring_mtime_ns
             )
         except ValueError as exc:
             raise HTTPException(

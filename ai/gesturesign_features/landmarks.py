@@ -67,9 +67,11 @@ LIP_RUNS: Final = (
 LIPS: Final = tuple(i for run in LIP_RUNS for i in run) 
 LIPS_MIRROR: Final = tuple(i for run in LIP_RUNS for i in reversed(run)) # đảo 
 
-# Hand points used for a scale reference: wrist and middle-finger MCP joint.
+# Hand points used for scale and palm-aligned local coordinates.
 HAND_WRIST: Final = 0
+HAND_INDEX_MCP: Final = 5
 HAND_MIDDLE_MCP: Final = 9 # Landmark khớp gốc ngón giữa (9)
+HAND_PINKY_MCP: Final = 17
 
 # các cặp điểm nối với nhau -> vẽ khung xương bàn tay 
 HAND_CONNECTIONS: Final = (

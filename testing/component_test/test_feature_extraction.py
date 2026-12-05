@@ -6,6 +6,7 @@ from ai.gesturesign_features import landmarks as lm
 from ai.gesturesign_features.features import (
     feature_layout as gesture_feature_layout,
     mirror_landmarks,
+    sequence_features as gesture_sequence_features,
 )
 from features.feature_extraction import (
     FEATURE_COUNT_V2,
@@ -183,6 +184,39 @@ class FeatureExtractionTests(unittest.TestCase):
         np.testing.assert_allclose(
             slower[:, layout.velocity],
             features[:, layout.velocity] / 2,
+            atol=1e-6,
+        )
+
+    def test_dynamic_hand_local_features_are_invariant_to_palm_rotation(self):
+        frames = _full_landmarks()
+        frames[:, lm.POSE_START : lm.POSE_START + lm.N_POSE] = np.nan
+        layout = gesture_feature_layout("hands_pose_lips")
+        rotated = frames.copy()
+        right_hand = rotated[
+            :, lm.RIGHT_HAND_START : lm.RIGHT_HAND_START + lm.N_HAND, :2
+        ]
+        wrist = right_hand[:, lm.HAND_WRIST : lm.HAND_WRIST + 1].copy()
+        relative = right_hand - wrist
+        angle = np.deg2rad(137.0)
+        rotation = np.array(
+            [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
+        )
+        right_hand[:] = wrist + relative @ rotation.T
+
+        original_features = gesture_sequence_features(
+            frames,
+            "hands_pose_lips",
+            canonicalize_hand_rotation=True,
+        )
+        rotated_features = gesture_sequence_features(
+            rotated,
+            "hands_pose_lips",
+            canonicalize_hand_rotation=True,
+        )
+
+        np.testing.assert_allclose(
+            original_features[:, layout.dominant_local],
+            rotated_features[:, layout.dominant_local],
             atol=1e-6,
         )
 

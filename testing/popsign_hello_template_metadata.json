@@ -1,5 +1,5 @@
 {
-  "method": "popsign_all_clips_v1",
+  "method": "popsign_all_clips_v4_hand_fallback",
   "target_label": "HELLO",
   "schema_version": 2,
   "target_frames": 32,
@@ -160,6 +160,9 @@
   "source_video_count": 30,
   "template_video_count": 30,
   "template_sample_count": 30,
+  "template_signer_count": 16,
+  "aggregation_method": "signer_balanced_dtw_palm_canonical_v2",
+  "image_mirrored": false,
   "preprocess_options": {
     "max_gap": 8,
     "motion_threshold": 0.1,

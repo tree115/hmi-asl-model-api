@@ -16,7 +16,8 @@ Per frame:
    model always sees the signing hand in the "dominant" slot. A mirrored webcam
    image therefore produces the same features as an unmirrored one.
 4. Add each hand's shape relative to its wrist, scaled by the wrist to
-   middle-knuckle length, so hand shape does not depend on where the hand is.
+   middle-knuckle length. The dynamic v2 extractor can express this block in
+   palm-aligned axes so in-plane hand rotation does not alter its shape values.
 5. Replace NaN with 0 and append a presence flag per part.
 
 Per sequence, frame-to-frame velocity of the position block is appended. Only
@@ -260,13 +261,30 @@ def _indices(
 
 
 # Chuẩn hóa hình dạng bàn tay bằng cách lấy cổ tay làm gốc tọa độ và chuẩn hóa kích thước bàn tay.
-def _hand_local(hand: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+def _hand_local(
+    hand: npt.NDArray[np.float64], *, canonicalize_rotation: bool = False
+) -> npt.NDArray[np.float64]:
     """[T, 21, 2] normalised hand points -> shape relative to the wrist."""
     rel = hand - hand[:, lm.HAND_WRIST : lm.HAND_WRIST + 1]
     ref = rel[:, lm.HAND_MIDDLE_MCP]
     size = np.hypot(ref[:, 0], ref[:, 1])
-    size = np.where(np.isfinite(size) & (size > 1e-6), size, 1.0)
-    out: npt.NDArray[np.float64] = rel / size[:, None, None]
+    valid_axis = np.isfinite(size) & (size > 1e-6)
+    size = np.where(valid_axis, size, 1.0)
+    if canonicalize_rotation:
+        palm_axis = ref / size[:, None]
+        lateral = hand[:, lm.HAND_INDEX_MCP] - hand[:, lm.HAND_PINKY_MCP]
+        lateral -= np.sum(lateral * palm_axis, axis=1)[:, None] * palm_axis
+        lateral_size = np.hypot(lateral[:, 0], lateral[:, 1])
+        valid_lateral = np.isfinite(lateral_size) & (lateral_size > 1e-6)
+        lateral_size = np.where(valid_lateral, lateral_size, 1.0)
+        lateral_axis = lateral / lateral_size[:, None]
+        local_x = np.einsum("tpi,ti->tp", rel, lateral_axis)
+        local_y = np.einsum("tpi,ti->tp", rel, palm_axis)
+        out = np.stack([local_x, local_y], axis=2) / size[:, None, None]
+        valid_basis = valid_axis & valid_lateral
+        out = np.where(valid_basis[:, None, None], out, np.nan)
+    else:
+        out = rel / size[:, None, None]
     return out
 
 
@@ -283,7 +301,12 @@ features	            Ghép tất cả đặc trưng trên thành một vector
 
 
 def _frames_features(
-    frames: Frames, feature_set: FeatureSet, anchor: Anchor, mirror: bool
+    frames: Frames,
+    feature_set: FeatureSet,
+    anchor: Anchor,
+    mirror: bool,
+    *,
+    canonicalize_hand_rotation: bool = False,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Per-frame features [T, F] (NaN already zeroed) and raw positions [T, P*2] (with NaN)."""
     T = frames.shape[0]
@@ -302,7 +325,15 @@ def _frames_features(
         [dom.reshape(T, -1), oth.reshape(T, -1), bod.reshape(T, -1)], axis=1
     )
     local = np.concatenate(
-        [_hand_local(dom).reshape(T, -1), _hand_local(oth).reshape(T, -1)], axis=1
+        [
+            _hand_local(dom, canonicalize_rotation=canonicalize_hand_rotation).reshape(
+                T, -1
+            ),
+            _hand_local(oth, canonicalize_rotation=canonicalize_hand_rotation).reshape(
+                T, -1
+            ),
+        ],
+        axis=1,
     )
     n_pose = len(lm.POSE_UPPER)
     presence = [
@@ -339,8 +370,14 @@ def frame_features(
 
 
 # xử lí toàn bộ chuỗi frame có shape + velocity
-def sequence_features(frames: Frames, feature_set: FeatureSet, *, return_validity=False):
-    """Features for a [T, 543, 3] sequence: per-frame features plus velocity, [T, F2]."""
+def sequence_features(
+    frames: Frames,
+    feature_set: FeatureSet,
+    *,
+    return_validity=False,
+    canonicalize_hand_rotation=False,
+):
+    """Features for a [T, 543, 3] sequence, optionally aligning local hand axes."""
     layout = feature_layout(feature_set)
     T = frames.shape[0]
     if T == 0:
@@ -348,7 +385,13 @@ def sequence_features(frames: Frames, feature_set: FeatureSet, *, return_validit
         return (empty, empty.astype(bool)) if return_validity else empty
     anchor = compute_anchor(frames)
     mirror = left_is_dominant(frames)
-    features, positions = _frames_features(frames, feature_set, anchor, mirror)
+    features, positions = _frames_features(
+        frames,
+        feature_set,
+        anchor,
+        mirror,
+        canonicalize_hand_rotation=canonicalize_hand_rotation,
+    )
     velocity = np.zeros_like(positions)
     seen = np.isfinite(positions)
     both = seen[1:] & seen[:-1]
@@ -360,7 +403,9 @@ def sequence_features(frames: Frames, feature_set: FeatureSet, *, return_validit
     valid[:, layout.positions] = seen
     for block, start in ((layout.dominant_local, 0), (layout.other_local, 2 * lm.N_HAND)):
         hand = positions[:, start : start + 2 * lm.N_HAND].reshape(T, lm.N_HAND, 2)
-        valid[:, block] = np.isfinite(_hand_local(hand)).reshape(T, -1)
+        valid[:, block] = np.isfinite(
+            _hand_local(hand, canonicalize_rotation=canonicalize_hand_rotation)
+        ).reshape(T, -1)
     valid[1:, layout.velocity] = both
     return values, valid
 

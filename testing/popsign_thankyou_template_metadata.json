@@ -160,6 +160,8 @@
   "source_video_count": 30,
   "template_video_count": 30,
   "template_sample_count": 30,
+  "template_signer_count": 20,
+  "aggregation_method": "signer_balanced_dtw_palm_canonical_v2",
   "image_mirrored": false,
   "preprocess_options": {
     "max_gap": 8,

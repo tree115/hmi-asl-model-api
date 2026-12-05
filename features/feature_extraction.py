@@ -499,7 +499,10 @@ def extract_hand_features_v2(
         mirror = detect_signing_handedness(frames) == "left"
     canonical = mirror_landmarks(frames) if mirror else frames.copy()
     base, base_valid = gesture_sequence_features(
-        canonical.astype(np.float32), "hands_pose_lips", return_validity=True
+        canonical.astype(np.float32),
+        "hands_pose_lips",
+        return_validity=True,
+        canonicalize_hand_rotation=True,
     )
     base = base.astype(float)
     frame_interval = (
