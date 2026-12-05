@@ -12,71 +12,90 @@ class MeasurementThreshold:
     bad_multiplier: float = 2.5
 
 
-THRESHOLD_CONFIG = {
-    "location": {
-        # Sequence anchor units, with face-adjusted scaling on Y.
-        "shoulder_relative_x": MeasurementThreshold(0.05, 2.0, maximum_delta=0.40),
-        "shoulder_relative_y": MeasurementThreshold(0.05, 2.0, maximum_delta=0.32),
-        # Per-frame shoulder-width units.
-        "face_relative_x": MeasurementThreshold(0.05, 2.0, minimum_seconds=0.16, maximum_delta=0.20),
-        "face_relative_y": MeasurementThreshold(
-            0.05, 2.0, minimum_seconds=0.24, maximum_delta=0.11, bad_multiplier=2.0
-        ),
-        "inter_hand_offset_x": MeasurementThreshold(0.20, 2.0, maximum_delta=0.40),
-        "inter_hand_offset_y": MeasurementThreshold(0.20, 2.0, maximum_delta=0.40),
-    },
-    "distance": {
-        # Per-frame shoulder-width units.
-        "inter_wrist_distance": MeasurementThreshold(0.05, maximum_delta=0.35),
-        "inter_middle_tip_distance": MeasurementThreshold(0.05, maximum_delta=0.35),
-    },
-    "orientation": {
-        # V2 stores elbow angle divided by pi; 0.10 is 18 degrees.
-        "elbow_angle": MeasurementThreshold(0.10, maximum_delta=0.25),
-    },
-    "velocity": {
-        # Sequence anchor units per second.
-        "wrist_velocity_x": MeasurementThreshold(1.50, maximum_delta=4.0),
-        "wrist_velocity_y": MeasurementThreshold(1.50, maximum_delta=4.0),
-    },
-    "trajectory": {
-        # Displacement from the starting point, in sequence anchor units.
-        "displacement_x": MeasurementThreshold(0.25, maximum_delta=0.55),
-        "displacement_y": MeasurementThreshold(0.25, maximum_delta=0.55),
-    },
-    "handshape": {
-        # Finger chain length divided by the straight-line base-to-tip distance.
-        "finger_curvature": MeasurementThreshold(0.15, maximum_delta=0.75),
-        # Thumb tip to finger MCP distance, in palm-size units.
-        "thumb_distance": MeasurementThreshold(
-            0.20, minimum_seconds=0.20, maximum_delta=0.75
-        ),
-    },
-}
-
 # Limit hand-to-face comparisons to nearby phases in the reference.
 FACE_REFERENCE_MAX_DISTANCE = 0.20
 
 # The scoring sidecar stores native-unit residual statistics from this version.
-SCORING_CACHE_VERSION = 10
+SCORING_CACHE_VERSION = 14
+GEOMETRIC_THRESHOLD_PERCENTILES = (90.0, 99.0)
+GEOMETRIC_THRESHOLD_MIN_SIGNERS = 5
+
+HAND_VERTICAL_LANDMARKS = (
+    "wrist",
+    "pinky_mcp",
+    "thumb_cmc",
+    "middle_tip",
+)
+HAND_VERTICAL_MIN_LANDMARKS = 2
 
 @dataclass(frozen=True)
 class MeasurementFamily:
     component: str
-    operation: str
+    operation: str | None
     unit: str
     threshold: MeasurementThreshold
     references: str = ""
 
 
 SHOULDER_UNITS = "shoulder_widths"
+FACE_HEIGHT_UNITS = "face_heights"
+_FACE_VERTICAL_THRESHOLD = MeasurementThreshold(
+    0.05, 2.0, minimum_seconds=0.24, maximum_delta=0.11, bad_multiplier=2.0
+)
+_INTER_HAND_OFFSET = MeasurementFamily(
+    "location", None, SHOULDER_UNITS, MeasurementThreshold(0.20, 2.0, maximum_delta=0.40)
+)
+_INTER_HAND_DISTANCE = MeasurementFamily(
+    "location", None, SHOULDER_UNITS, MeasurementThreshold(0.05, maximum_delta=0.35)
+)
+_WRIST_VELOCITY = MeasurementFamily(
+    "movement", None, "normalized_per_second", MeasurementThreshold(1.50, maximum_delta=4.0)
+)
+_DISPLACEMENT = MeasurementFamily(
+    "trajectory", None, "normalized", MeasurementThreshold(0.25, maximum_delta=0.55)
+)
+
+# Entries with no operation use existing feature columns.
 GENERATED_FAMILIES = {
+    "shoulder_relative_x": MeasurementFamily(
+        "location", None, "normalized", MeasurementThreshold(0.05, 2.0, maximum_delta=0.40)
+    ),
+    "shoulder_relative_y": MeasurementFamily(
+        "location", None, "normalized", MeasurementThreshold(0.05, 2.0, maximum_delta=0.32)
+    ),
+    "raised_height": MeasurementFamily(
+        "location", None, "normalized",
+        MeasurementThreshold(0.13, 2.0, minimum_seconds=0.20, maximum_delta=0.30, bad_multiplier=2.0),
+    ),
+    "face_relative_x": MeasurementFamily(
+        "location", None, SHOULDER_UNITS,
+        MeasurementThreshold(0.05, 2.0, minimum_seconds=0.16, maximum_delta=0.20),
+    ),
+    "face_relative_y": MeasurementFamily("location", None, SHOULDER_UNITS, _FACE_VERTICAL_THRESHOLD),
+    "inter_hand_offset_x": _INTER_HAND_OFFSET,
+    "inter_hand_offset_y": _INTER_HAND_OFFSET,
+    "inter_wrist_distance": _INTER_HAND_DISTANCE,
+    "inter_middle_tip_distance": _INTER_HAND_DISTANCE,
+    # V2 represents elbow angle as a fraction of 180 degrees.
+    "elbow_angle": MeasurementFamily(
+        "orientation", None, "normalized", MeasurementThreshold(0.10, maximum_delta=0.25)
+    ),
+    "wrist_velocity_x": _WRIST_VELOCITY,
+    "wrist_velocity_y": _WRIST_VELOCITY,
+    "displacement_x": _DISPLACEMENT,
+    "displacement_y": _DISPLACEMENT,
+    "finger_curvature": MeasurementFamily(
+        "handshape", None, "native_ratio", MeasurementThreshold(0.15, maximum_delta=0.75)
+    ),
+    "thumb_distance": MeasurementFamily(
+        "handshape", None, "palm_sizes",
+        MeasurementThreshold(0.20, minimum_seconds=0.20, maximum_delta=0.75),
+    ),
     "face_offset": MeasurementFamily(
-        "location", "offset", SHOULDER_UNITS,
-        MeasurementThreshold(0.05, 2, minimum_seconds=0.24, maximum_delta=0.11, bad_multiplier=2), "face",
+        "location", "offset", FACE_HEIGHT_UNITS, _FACE_VERTICAL_THRESHOLD, "face"
     ),
     "face_distance": MeasurementFamily(
-        "location", "distance", SHOULDER_UNITS,
+        "location", "distance", FACE_HEIGHT_UNITS,
         MeasurementThreshold(0.06, 2, minimum_seconds=0.24, maximum_delta=0.16), "face",
     ),
     "shoulder_offset": MeasurementFamily(
@@ -145,12 +164,13 @@ MOTION_TIMING_TOTAL_MINIMUM_RATIO = 0.50
 
 # V2 scoring for confirmed errors. Confidence already discounts weak calibration.
 SCORE_ERROR_MIN_CONFIDENCE = 0.40
-SCORE_ERROR_Z_START = 2.0
-SCORE_ERROR_Z_FULL = 6.0
-SCORE_ERROR_PENALTY_SCALE = 45.0
-SCORE_ERROR_TOTAL_PENALTY_CAP = 45.0
 SCORE_ERROR_COMPONENT_CAP_DROP = 60.0
 SCORE_ERROR_OVERALL_MARGIN = 25.0
+HIGH_OUTLIER_RATE_THRESHOLD = 0.25
+CONFIRMED_COMPONENT_SCORE_CAPS = (100.0, 85.0, 70.0, 60.0)
+HANDSHAPE_CORROBORATION_FINGERS = 3
+HANDSHAPE_CORROBORATION_SECONDS = 0.20
+HANDSHAPE_CORROBORATION_RATIO = 0.30
 
 
 # Cross-check only these families until signer-held-out validation supports others.

@@ -10,6 +10,8 @@ from ai.gesturesign_features.features import (
 )
 from features.feature_extraction import (
     FEATURE_COUNT_V2,
+    V2_HANDSHAPE_START,
+    bound_v2_curvature,
     calc_hand_distance,
     compute_wrist_velocity,
     extract_hand_features,
@@ -130,6 +132,16 @@ class FeatureExtractionTests(unittest.TestCase):
         np.testing.assert_array_equal(cropped, [1.0])
         self.assertIsInstance(missing, np.ndarray)
         self.assertEqual(missing.shape, (0,))
+
+    def test_v2_curvature_cap_preserves_missing_points_and_other_measurements(self):
+        features = np.zeros((2, FEATURE_COUNT_V2))
+        features[0, V2_HANDSHAPE_START:V2_HANDSHAPE_START + 6] = (17.2, 1.4, 0, 0.9, 3.6, 8)
+        bounded = bound_v2_curvature(features)
+        np.testing.assert_allclose(
+            bounded[0, V2_HANDSHAPE_START:V2_HANDSHAPE_START + 6], (3, 1.4, 0, 1, 3, 8)
+        )
+        self.assertEqual(features[0, V2_HANDSHAPE_START], 17.2)
+        np.testing.assert_array_equal(bounded[1], features[1])
 
     def test_v2_features_include_both_hands_and_presence_flags(self):
         frames = _full_landmarks()

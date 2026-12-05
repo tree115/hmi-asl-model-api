@@ -1,5 +1,5 @@
 {
-  "method": "popsign_all_clips_v4_hand_fallback",
+  "method": "popsign_all_clips_v6_body_scaled_anchor_class",
   "target_label": "HELLO",
   "image_mirrored": false,
   "clips": [

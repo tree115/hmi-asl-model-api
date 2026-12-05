@@ -42,7 +42,8 @@ TYPE_SIZES: Final[dict[str, int]] = {
 # landmark phần thân trên 
 POSE_UPPER: Final = (0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16)
 # The same points with left and right swapped, i.e. what a mirrored image shows.
-# Đảo vị trí trái/phải khi hiển thị ảnh đối xứngPOSE_UPPER_MIRROR: Final = (0, 5, 2, 8, 7, 12, 11, 14, 13, 16, 15)
+# Đảo vị trí trái/phải khi hiển thị ảnh đối xứng
+POSE_UPPER_MIRROR: Final = (0, 5, 2, 8, 7, 12, 11, 14, 13, 16, 15)
 POSE_LEFT_SHOULDER: Final = 11
 POSE_RIGHT_SHOULDER: Final = 12
 POSE_LEFT_EYE: Final = 2

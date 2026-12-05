@@ -15,21 +15,21 @@ from ai.gesturesign_features import landmarks as lm
 from ai.gesturesign_features.features import left_is_dominant
 from errors.error_detection_dynamic import (
     SCHEMA_VERSION_V2,
-    WEIGHTS_V2,
-    aggregate_v2_score,
-    detect_errors,
     load_templates,
 )
 from errors.feature_sample import (
     InsufficientHandDataError,
     build_dynamic_templates,
-    fit_scoring_calibration,
     fit_bad_rmse,
     make_feature_sample,
     save_templates,
 )
-from errors.threshold_config import SCORING_CACHE_VERSION
 from features.landmark_extraction import extract_video_landmarks
+from testing.popsign_scoring import (
+    TEMPLATE_AGGREGATION_METHOD,
+    detect_sample,
+    load_scoring_calibration,
+)
 
 DATASET_ROOT = ROOT / "dataset" / "popsign"
 TESTING_ROOT = Path(__file__).resolve().parent
@@ -40,8 +40,7 @@ DEFAULT_TOP_K = 5
 # Keep the clips used for evaluation out of this list.
 BAD_CALIBRATION_CLIPS = []
 TARGET_FRAMES = 32
-TEMPLATE_METHOD = "popsign_all_clips_v4_hand_fallback"
-TEMPLATE_AGGREGATION_METHOD = "signer_balanced_dtw_palm_canonical_v2"
+TEMPLATE_METHOD = "popsign_all_clips_v5_pooled_curvature"
 DEFAULT_IMAGE_MIRRORED = False
 POPSIGN_PREPROCESS_OPTIONS = {
     "max_gap": 8,
@@ -263,55 +262,7 @@ def _jsonable(value):
 
 
 def _detect_sample(sample, templates, calibration=None, top_k=DEFAULT_TOP_K):
-    detection = detect_errors(
-        sample,
-        sample["label"],
-        templates,
-        calibration=calibration,
-        include_metrics=bool(calibration),
-        top_k=top_k,
-    )
-    components = detection["components"]
-    full_weights = {group: WEIGHTS_V2[group] for group in components}
-    if calibration:
-        legacy_scores = [
-            item.get("legacy_score", item["score"]) for item in components.values()
-        ]
-        detection["legacy_score"] = (
-            round(
-                float(np.average(legacy_scores, weights=list(full_weights.values()))), 1
-            )
-            if all(score is not None for score in legacy_scores)
-            else None
-        )
-    core_groups = ("handshape", "orientation", "location", "trajectory")
-    core_weights = {group: WEIGHTS_V2[group] for group in core_groups}
-    core_score = aggregate_v2_score(components, core_weights)
-    return {
-        **detection,
-        "handedness": sample["handedness"],
-        "scoring_profiles": [
-            {
-                "name": "full",
-                "weights": full_weights,
-                "score": detection["score"],
-            },
-            {
-                "name": "phonological_core",
-                "weights": core_weights,
-                "score": core_score,
-            },
-        ],
-        "quality": {
-            **detection["quality"],
-            "status": (
-                "insufficient_tracking"
-                if detection.get("errors") and isinstance(detection["errors"][0], str)
-                else "partial" if detection["missing_required_components"] else "usable"
-            ),
-            "image_dimensions": sample.get("image_dimensions"),
-        },
-    }
+    return detect_sample(sample, templates, calibration, top_k, include_sample_handedness=True)
 
 
 def _make_replay_sample(
@@ -564,46 +515,13 @@ def _load_cached_popsign_samples(video_paths, paths, image_mirrored):
 
 
 def _load_scoring_calibration(paths, templates):
-    path = paths.template_path.with_suffix(".scoring.json")
-    sources = (paths.template_path, paths.clips_path, paths.clips_metadata_path)
-    fingerprint = [
-        TEMPLATE_METHOD,
-        TEMPLATE_AGGREGATION_METHOD,
-        *[source.stat().st_mtime_ns for source in sources],
-    ]
-    if path.exists():
-        cache = json.loads(path.read_text(encoding="utf-8"))
-        if cache.get("version") == SCORING_CACHE_VERSION and cache.get("sources") == fingerprint:
-            templates["geometric_spread"] = cache["geometric_spread"]
-            return cache["calibration"]
-
-    metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
-    with np.load(paths.clips_path, allow_pickle=False) as archive:
-        samples = [
-            _make_popsign_sample(archive[record["array_key"]], record, paths.label)
-            for record in metadata["clips"]
-        ]
-    print(
-        f"Fitting scoring calibration with signer-held-out folds from {len(samples)} clips"
+    return load_scoring_calibration(
+        paths,
+        templates,
+        _make_popsign_sample,
+        template_method=TEMPLATE_METHOD,
+        target_frames=TARGET_FRAMES,
     )
-    spread = {}
-    calibration = fit_scoring_calibration(samples, TARGET_FRAMES, geometric_spread=spread)
-    templates["geometric_spread"] = spread
-    path.write_text(
-        json.dumps(
-            {
-                "version": SCORING_CACHE_VERSION,
-                "sources": fingerprint,
-                "template_mtime_ns": sources[0].stat().st_mtime_ns,
-                "calibration": calibration,
-                "geometric_spread": spread,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    return calibration
 
 
 def _apply_bad_calibration(templates, baselines, test_video, paths):

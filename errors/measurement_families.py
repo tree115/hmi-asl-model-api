@@ -18,6 +18,21 @@ class Observation:
     support_delta: np.ndarray | None = None
 
 
+@dataclass(frozen=True)
+class MeasurementScale:
+    """Normalization layer: the body reference used by a measurement."""
+
+    reference: str
+    unit: str
+
+
+@dataclass(frozen=True)
+class MeasurementAnchor:
+    """Semantic layer: compare the nearest body-part class, not only points."""
+
+    strategy: str
+
+
 def _points(values, valid, columns):
     def point(name):
         indices = [columns[f"{name}_{axis}"] for axis in "xy"]
@@ -41,25 +56,75 @@ def _points(values, valid, columns):
     }
     lips = np.stack([point(f"lip_{index}") for index in range(40)])
     face["mouth"] = (lips.mean(axis=0) - center) / scale
-    return hands, {
+    eye_center = (face["left_eye"] + face["right_eye"]) / 2
+    face_height = np.linalg.norm(face["mouth"] - eye_center, axis=1)
+    references = {
         "face": face,
         "shoulder": {"left_shoulder": (left - center) / scale, "right_shoulder": (right - center) / scale},
         # V2 tracks the upper torso at the shoulder midpoint.
         "torso": {"upper_torso": (center - center) / scale},
         "other_hand": {name: coords for name, coords in hands.items() if name.startswith("other_")},
     }
+    scales = {
+        "face": np.where(face_height > 1e-6, face_height, np.nan),
+        "shoulder": np.ones(len(values), dtype=float),
+        "torso": np.ones(len(values), dtype=float),
+        "other_hand": np.ones(len(values), dtype=float),
+    }
+    return hands, references, scales
+
+
+def measurement_layers(family):
+    """Describe the three independent geometry layers for diagnostics."""
+    if family.references == "face":
+        reference = "nearest_face_height"
+    elif family.references == "other_hand":
+        reference = "other_hand"
+    elif family.references in {"shoulder", "torso"}:
+        reference = family.references
+    else:
+        reference = "nearest_body_reference"
+    return {
+        "scale": MeasurementScale(reference, family.unit),
+        "threshold": "learned_from_signer_validation",
+        "anchor": MeasurementAnchor("nearest_body_part_class"),
+    }
 
 
 def _signals(family, points, other_points):
-    hands, references = points
-    others, other_references = other_points
+    hands, references, scales = points
+    others, other_references, other_scales = other_points
     for name, hand in hands.items():
         if family.references == "other_hand" and name.startswith("other_"):
             continue
         for anchor, target in references[family.references].items():
-            actual = hand - target
-            expected = others[name] - other_references[family.references][anchor]
+            actual = (hand - target) / scales[family.references][:, None]
+            expected = (
+                others[name] - other_references[family.references][anchor]
+            ) / other_scales[family.references][:, None]
             yield name, anchor, actual, expected
+
+
+def _nearest_anchor_classes(points):
+    hands, references, scales = points
+    classes = {}
+    categories = ("face", "shoulder", "torso")
+    for name, hand in hands.items():
+        distances = []
+        for category in categories:
+            targets = np.stack(list(references[category].values()), axis=1)
+            scale = scales[category][:, None]
+            valid = np.isfinite(targets).all(axis=2) & np.isfinite(scale) & (scale > 0)
+            distance = np.linalg.norm(hand[:, None, :] - targets, axis=2) / scale
+            distance = np.where(valid, distance, np.inf)
+            distances.append(np.min(distance, axis=1))
+        category_distances = np.stack(distances, axis=1)
+        valid = np.isfinite(category_distances).any(axis=1)
+        nearest = np.argmin(category_distances, axis=1)
+        labels = np.full(len(hand), "unknown", dtype=object)
+        labels[valid] = np.asarray(categories, dtype=object)[nearest[valid]]
+        classes[name] = labels
+    return classes
 
 
 def _wrist_statistics(operation, path, duration):
@@ -113,7 +178,7 @@ def generated_observations(native, aligned, reference, durations, columns, use, 
     aligned_points = _points(*aligned, columns)
     reference_points = _points(*reference, columns)
     for key, family in GENERATED_FAMILIES.items():
-        if family.component not in use or (
+        if family.operation is None or family.component not in use or (
             selected is not None and not any(f"__{key}__" in feature for feature in selected)
         ):
             continue
@@ -180,3 +245,14 @@ def generated_observations(native, aligned, reference, durations, columns, use, 
                     feature = _feature_name(name, key, suffix)
                     if selected is None or feature in selected:
                         yield _scalar(key, feature, actual[suffix], expected[suffix])
+    if "location" in use:
+        actual_anchor_classes = _nearest_anchor_classes(aligned_points)
+        reference_anchor_classes = _nearest_anchor_classes(reference_points)
+        for name in actual_anchor_classes.keys() & reference_anchor_classes.keys():
+            yield Observation(
+                "anchor_class",
+                f"{name}__anchor_class__nearest",
+                actual_anchor_classes[name],
+                reference_anchor_classes[name],
+                True,
+            )

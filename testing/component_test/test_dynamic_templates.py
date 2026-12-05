@@ -19,16 +19,22 @@ from errors.error_detection_dynamic import (
     _calibrated_score,
     _summarize_error_groups,
     _geometric_deviations,
+    _feedback_evidence,
+    _learner_corrections,
     _cross_confirmations,
     _generated_geometric_errors,
     _geometric_tolerance,
+    _index_curvature_diagnostic,
+    _assess_component_review,
     _measurement_threshold_key,
     _motion_timing_supported,
+    _scoring_metric_deviations,
     detect_errors,
     load_templates,
 )
 from errors.feature_sample import (
     _loo_geometric_spread,
+    _pooled_curvature_std_floor,
     build_dynamic_templates,
     fit_scoring_calibration,
     make_feature_sample,
@@ -36,7 +42,8 @@ from errors.feature_sample import (
 )
 from ai.gesturesign_features import landmarks as lm
 from errors.measurement_families import Observation, _wrist_statistics
-from errors.threshold_config import SCORING_CACHE_VERSION, THRESHOLD_CONFIG
+from errors.threshold_config import GENERATED_FAMILIES, SCORING_CACHE_VERSION
+from features.feature_extraction import V2_CURVATURE_COLUMNS
 
 
 def _sample(label, signer_id, duration, offset=0.0, time_shift=0):
@@ -96,6 +103,34 @@ def _raw_landmark_sequence():
 
 
 class DynamicTemplateTests(unittest.TestCase):
+    def test_curvature_std_floor_is_pooled_across_correct_clip_groups(self):
+        first = np.zeros((2, 4, FEATURE_COUNT_V2))
+        second = np.zeros((2, 4, FEATURE_COUNT_V2))
+        first[:, :, V2_CURVATURE_COLUMNS] = 1.0
+        second[:, :, V2_CURVATURE_COLUMNS] = 3.0
+
+        floor = _pooled_curvature_std_floor(
+            {
+                "HELLO": (first, None),
+                "BOOK": (second, None),
+            }
+        )
+
+        self.assertAlmostEqual(floor, 1.0)
+
+    def test_curvature_scoring_uses_feature_range_not_template_std(self):
+        curvature_index = int(V2_CURVATURE_COLUMNS[0])
+        indices = np.asarray([curvature_index, V2_FACE_START])
+        raw_z = np.asarray([[39.96, 2.0]])
+        actual = np.asarray([[3.0, 1.5]])
+        reference = np.asarray([[1.0, 1.0]])
+
+        values = _scoring_metric_deviations(
+            raw_z, actual, reference, indices, SCHEMA_VERSION_V2
+        )
+
+        np.testing.assert_allclose(values, [[1.0, 2.0]])
+
     def test_error_summaries_separate_positions_relations_and_movement(self):
         components = {
             "location": {
@@ -282,11 +317,128 @@ class DynamicTemplateTests(unittest.TestCase):
                 self.assertEqual(len(review), 2 - expected)
                 self.assertTrue(all(item["direction"] == "higher" for item in errors))
 
+    def test_low_signing_height_and_natural_return_are_distinct(self):
+        names = ["dominant_wrist_y", "dominant_middle_tip_y"]
+        metadata = [{"feature": name, "unit": "normalized"} for name in names]
+        height = np.r_[0.0, -0.2, np.full(12, -0.6), np.linspace(-0.45, 0, 8)]
+        reference = np.column_stack((height + 0.2, height))
+        spread = {name: 0.16 for name in names}
+        spread.update({f"{name}__raised_height__median": 0.075 for name in names})
+
+        def detect(actual, steps):
+            return _geometric_deviations(
+                "location", (actual - reference) / 0.1, actual, reference, spread,
+                [0, 1], None, metadata, query_steps=steps, query_length=len(reference),
+                duration=1.4, quality={"coverage": {"dominant_hand_present": 1.0}},
+            )[0]
+
+        steps = np.arange(len(height))
+        early_return = reference.copy()
+        early_return[14:] = reference[-1]
+        self.assertEqual(detect(early_return, steps), [])
+        persistent = reference + 0.32
+        errors = detect(persistent, steps)
+        self.assertEqual([(e["direction"], e["severity"]) for e in errors], [("lower", "major")] * 2)
+        self.assertEqual(detect(persistent, np.zeros_like(steps)), [])
+        # A genuinely low end target, beyond the normal return, still counts.
+        early_return[14:] += 0.5
+        self.assertTrue(detect(early_return, steps))
+        # The recording may start with the hand already raised.
+        reference[:2] = reference[2]
+        early_return = reference.copy()
+        early_return[14:] = reference[-1]
+        self.assertEqual(detect(early_return, steps), [])
+
+    def test_feedback_requires_independent_same_direction_evidence(self):
+        wrist = {"feature": "dominant_wrist_y", "z_score": 4.0, "delta": -0.4}
+        tip = {"feature": "dominant_middle_tip_y", "z_score": 4.0, "delta": -0.5}
+        baseline = {"feature_thresholds": {
+            item["feature"]: {"bad_abs_z": 3.0} for item in [wrist, tip]
+        }}
+        classify = lambda items: _feedback_evidence("trajectory", items, baseline, {}, {})
+        self.assertFalse(classify([wrist]))
+        self.assertFalse(classify([wrist, {**tip, "delta": 0.5}]))
+        self.assertFalse(classify([wrist, {**tip, "z_score": 2.0}]))
+        self.assertEqual(classify([wrist, tip]), {wrist["feature"], tip["feature"]})
+
+    def test_corroborating_face_distance_forms_one_position_correction(self):
+        wrist = {"feature": "dominant_wrist_y", "face_anchor_supported": True}
+        position = {"measurement_type": "shoulder_relative_position", "direction": "lower",
+                    "dimension": "vertical", "evidence_features": [wrist["feature"]]}
+        face = {"measurement_type": "hand_face_relation", "dimension": "distance", "direction": "farther",
+                "evidence_features": ["dominant_wrist_nose__face_distance__median_distance"]}
+        self.assertEqual(_learner_corrections([position, face], []), [position, face])
+        self.assertEqual(_learner_corrections([position, face], [wrist]), [position])
+        self.assertEqual(position["supporting_measurements"], [face])
+
+    def test_handshape_cap_requires_overlapping_same_direction_fingers_on_one_hand(self):
+        def score(names, segments):
+            metadata = [{"feature": name, "unit": "normalized"} for name in names]
+            reference = np.full((12, len(names)), 2.0)
+            actual = reference.copy()
+            for col, (start, stop, delta) in enumerate(segments):
+                actual[start:stop, col] += delta
+            strengths, corroborated = {}, {}
+            coverage = {"dominant_hand_present": 1.0, "other_hand_present": 1.0}
+            items, _ = _geometric_deviations(
+                "handshape", (actual - reference) / 0.1, actual, reference,
+                dict.fromkeys(names, 0.05), list(range(len(names))), None, metadata,
+                query_steps=np.arange(12), query_length=12, duration=1.0,
+                quality={"coverage": coverage}, strengths=strengths, corroborated=corroborated,
+            )
+            for item in items:
+                item["status"] = "possible_error"
+            comps = {
+                "handshape": {
+                    "score": 100,
+                    "deviations": items,
+                    "confirmed_features": [item["feature"] for item in items],
+                }
+            }
+            errors = _summarize_error_groups(comps, [], {"coverage": coverage}, confirmed_only=True)
+            _apply_confirmed_error_scores(
+                comps, errors, {"handshape": items}, {"handshape": strengths}, corroborated
+            )
+            comps["location"] = {"score": 100}
+            weights = {"handshape": 0.3, "location": 0.7}
+            component_score = comps["handshape"]["score"]
+            if corroborated:
+                expected_average = 0.3 * component_score + 0.7 * 100
+                self.assertEqual(
+                    aggregate_v2_score(comps, weights),
+                    min(round(expected_average, 1), 92.5),
+                )
+                self.assertEqual(aggregate_v2_score(comps, {"location": 1}), 100)
+                comps["handshape"]["template_fit_score"] = 30
+                _apply_confirmed_error_scores(
+                    comps, errors, {"handshape": items}, {"handshape": strengths}, corroborated
+                )
+                self.assertLessEqual(comps["handshape"]["score"], 30)
+                expected_average = 0.3 * comps["handshape"]["score"] + 0.7 * 100
+                self.assertEqual(
+                    aggregate_v2_score(comps, weights),
+                    min(round(expected_average, 1), 92.5),
+                )
+            self.assertTrue(all(e["confidence"] == 0.5 for e in errors))
+            return component_score
+
+        names = ["dominant_index_curvature", "dominant_ring_curvature", "dominant_middle_curvature"]
+        overlapping = score(names, [(0, 8, 0.8), (2, 10, 0.8), (1, 11, 0.8)])
+        separate = score(names, [(0, 6, 0.8), (6, 12, 0.8), (0, 12, 0.8)])
+        opposite = score(names, [(0, 8, 0.8), (0, 8, -0.8), (0, 8, 0.8)])
+        other_hand = score([*names[:2], "other_middle_curvature"], [(0, 8, 0.8)] * 3)
+        two_fingers = score(names[:2], [(0, 12, 0.8)] * 2)
+        self.assertLess(overlapping, 100)
+        self.assertLess(separate, 100)
+        self.assertLess(opposite, 100)
+        self.assertLess(other_hand, 100)
+        self.assertLess(two_fingers, 100)
+
     def test_chin_to_nose_shift_is_major_even_with_broad_reference_spread(self):
         features = ["dominant_middle_tip_chin_x", "dominant_middle_tip_chin_y"]
         metadata = [{"feature": feature, "unit": "normalized"} for feature in features]
         reference = np.zeros((8, 2))
-        rule = THRESHOLD_CONFIG["location"]["face_relative_y"]
+        rule = GENERATED_FAMILIES["face_relative_y"].threshold
         self.assertEqual(_geometric_tolerance(rule, 0.001), 0.05)
         self.assertEqual(_geometric_tolerance(rule, 0.24), 0.11)
 
@@ -369,7 +521,12 @@ class DynamicTemplateTests(unittest.TestCase):
         ]
         strengths = {item["feature"]: 0.7 for item in items}
         components = {
-            "location": {"score": 100, "error_threshold_reliable": True, "deviations": items},
+            "location": {
+                "score": 100,
+                "error_threshold_reliable": True,
+                "deviations": items,
+                "confirmed_features": [item["feature"] for item in items],
+            },
         }
         errors = _summarize_error_groups(
             components, [], {"coverage": {"dominant_hand_present": 1.0}},
@@ -380,9 +537,11 @@ class DynamicTemplateTests(unittest.TestCase):
         self.assertEqual(errors[0]["confidence"], 0.5)
         self.assertFalse(errors[0]["calibration_reliable"])
         self.assertEqual(len(errors[0]["evidence_features"]), 4)
-        _apply_confirmed_error_scores(components, errors, {"location": items}, strengths)
-        self.assertEqual(components["location"]["core_penalty"], 15.75)
-        self.assertEqual(components["location"]["score"], 42.2)
+        _apply_confirmed_error_scores(
+            components, errors, {"location": items}, {"location": strengths}
+        )
+        self.assertEqual(components["location"]["core_penalty"], 52.5)
+        self.assertEqual(components["location"]["score"], 47.5)
 
     def test_generated_measurement_requires_stable_signer_residuals(self):
         name = "dominant_index_tip_nose__face_offset__y"
@@ -430,7 +589,7 @@ class DynamicTemplateTests(unittest.TestCase):
                     if count:
                         self.assertEqual(errors[-1]["direction"], direction)
 
-    def test_confirmed_gate_uses_one_penalty_per_error_and_preserves_review(self):
+    def test_confirmed_gate_uses_physical_strength_and_preserves_review(self):
         def deviation(feature, z, status="possible_error"):
             return {"feature": feature, "delta": z, "z_score": z, "status": status}
 
@@ -440,8 +599,16 @@ class DynamicTemplateTests(unittest.TestCase):
         ]
         phase = deviation("dominant_wrist__phase_time__early", 4)
         components = {
-            "handshape": {"score": 100, "deviations": fingers[:1]},
-            "movement": {"score": 100, "deviations": [phase]},
+            "handshape": {
+                "score": 100,
+                "deviations": fingers[:1],
+                "confirmed_features": [fingers[0]["feature"], fingers[1]["feature"]],
+            },
+            "movement": {
+                "score": 100,
+                "deviations": [phase],
+                "confirmed_features": [phase["feature"]],
+            },
             "duration": {"score": 100, "deviations": [deviation("duration", 12, "needs_review")]},
         }
         evidence = {"handshape": fingers, "movement": [phase]}
@@ -457,32 +624,52 @@ class DynamicTemplateTests(unittest.TestCase):
             {item["measurement_type"] for item in errors}, {"handshape", "movement_timing"}
         )
         self.assertTrue(all(item["confidence"] == 0.5 for item in errors))
-        _apply_confirmed_error_scores(components, errors, evidence)
-        self.assertEqual(components["handshape"]["core_penalty"], 22.5)
-        self.assertEqual(components["handshape"]["score"], 17.5)
-        self.assertEqual(components["movement"]["score"], 58.8)
+        strengths = {
+            "handshape": {fingers[0]["feature"]: 0.2, fingers[1]["feature"]: 1.0},
+            "movement": {phase["feature"]: 0.5},
+            "duration": {"duration": 1.0},
+        }
+        _apply_confirmed_error_scores(components, errors, evidence, strengths)
+        self.assertEqual(components["handshape"]["core_penalty"], 33.0)
+        self.assertEqual(components["handshape"]["score"], 67.0)
+        self.assertEqual(components["movement"]["score"], 85.0)
         self.assertEqual(components["duration"]["score"], 100)
         self.assertEqual(
-            aggregate_v2_score(components, {"handshape": 0.2, "movement": 0.1, "duration": 0.2}),
-            42.5,
+            aggregate_v2_score(components, {"handshape": 0.01, "movement": 0.01, "duration": 0.98}),
+            85.0,
         )
 
-    def test_error_gate_excludes_weak_confidence_and_caps_distinct_penalties(self):
+    def test_error_penalty_uses_diminishing_additional_feature_impacts(self):
         items = [
             {"feature": "dominant_index_curvature", "delta": 1, "z_score": 6, "status": "possible_error"},
             {"feature": "dominant_thumb_to_middle_mcp", "delta": -1, "z_score": -6, "status": "possible_error"},
         ]
-        component = {"score": 100, "error_threshold_reliable": True, "deviations": items}
+        component = {
+            "score": 100,
+            "error_threshold_reliable": True,
+            "deviations": items,
+            "confirmed_features": [item["feature"] for item in items],
+        }
         components = {"handshape": component}
         evidence = {"handshape": items}
-        for coverage, expected in ((0.39, 100), (1.0, 0.0)):
+        strengths = {
+            "handshape": {items[0]["feature"]: 1.0, items[1]["feature"]: 0.5},
+        }
+        for coverage, expected in ((0.39, 100), (1.0, 25.0)):
             errors = _summarize_error_groups(
                 components, [], {"coverage": {"dominant_hand_present": coverage}}, confirmed_only=True
             )
             component["score"] = 100
-            _apply_confirmed_error_scores(components, errors, evidence)
+            _apply_confirmed_error_scores(components, errors, evidence, strengths)
             self.assertEqual(component["score"], expected)
-        self.assertEqual(component["core_penalty"], 45.0)
+        self.assertEqual(component["core_penalty"], 75.0)
+        component["template_fit_score"] = 30.0
+        _apply_confirmed_error_scores(components, errors, evidence, strengths)
+        self.assertLessEqual(component["score"], 30.0)
+        self.assertEqual(
+            component["core_penalty"],
+            round(30.0 - component["score"], 2),
+        )
 
     def test_phase_timing_requires_corroboration_from_total_duration(self):
         phase = {"feature": "dominant_wrist__phase_time__early", "delta": 0.35}
@@ -511,6 +698,10 @@ class DynamicTemplateTests(unittest.TestCase):
         for (component, feature), expected in examples.items():
             with self.subTest(feature=feature):
                 self.assertEqual(_measurement_threshold_key(component, feature), expected)
+                if expected is not None:
+                    family = GENERATED_FAMILIES[expected[1]]
+                    self.assertEqual(family.component, component)
+                    self.assertIsNone(family.operation)
 
     def test_v2_summary_keeps_review_candidates_out_of_errors(self):
         wrist = {"feature": "dominant_wrist_y", "delta": -0.4, "status": "possible_error"}
@@ -616,6 +807,7 @@ class DynamicTemplateTests(unittest.TestCase):
         def fake_detect_errors(sample, label, templates, **kwargs):
             self.assertEqual(label, "HELLO")
             self.assertIn("means", templates)
+            self.assertEqual(int(templates["sample_counts"][0]), len(samples) - 1)
             self.assertTrue(kwargs["include_metrics"])
             peak = float(sample["signer_id"].split("-")[-1])
             return {
@@ -637,10 +829,11 @@ class DynamicTemplateTests(unittest.TestCase):
             calibration = fit_scoring_calibration(samples, target_frames=8)
 
         baseline = calibration["HELLO"]["location"]
-        expected = {f"signer-{index}" for index in range(5)}
-        self.assertEqual(set(baseline["component_peak_abs_z_by_signer"]), expected)
+        expected = {f"clip_{index:04d}" for index in range(5)}
+        self.assertEqual(baseline["fold_method"], "leave_one_clip_out")
+        self.assertEqual(set(baseline["component_peak_abs_z_by_clip"]), expected)
         self.assertEqual(
-            set(baseline["feature_peak_abs_z_by_signer"]["dominant_wrist_y"]),
+            set(baseline["feature_peak_abs_z_by_clip"]["dominant_wrist_y"]),
             expected,
         )
         self.assertEqual(
@@ -649,12 +842,12 @@ class DynamicTemplateTests(unittest.TestCase):
         )
         self.assertEqual(
             list(
-                baseline["feature_peak_abs_z_by_signer"]["dominant_wrist_y"].values()
+                baseline["feature_peak_abs_z_by_clip"]["dominant_wrist_y"].values()
             ),
             baseline["feature_peak_abs_z_distribution"]["dominant_wrist_y"],
         )
         self.assertEqual(
-            list(baseline["component_peak_abs_z_by_signer"].values()),
+            list(baseline["component_peak_abs_z_by_clip"].values()),
             baseline["component_peak_abs_z_distribution"],
         )
 
@@ -700,6 +893,85 @@ class DynamicTemplateTests(unittest.TestCase):
             result["components"]["duration"]["deviations"][0]["feature"],
             "duration",
         )
+
+    def test_major_persistent_non_geometric_deviation_lowers_confidence_only(self):
+        deviations = [
+            {
+                "feature": "dominant_middle_dip_y_local",
+                "severity": "major",
+                "sustained_error_rate": 0.5625,
+                "status": "needs_review",
+            },
+            {
+                "feature": "dominant_index_curvature",
+                "severity": "major",
+                "sustained_error_rate": 0.5,
+                "status": "possible_error",
+            },
+            {
+                "feature": "dominant_ring_curvature",
+                "severity": "major",
+                "sustained_error_rate": 0.5,
+                "status": "needs_review",
+            },
+        ]
+        score, metadata, high_outlier_rate = _assess_component_review(
+            "handshape",
+            90.0,
+            deviations,
+            [],
+            confirmed_features={"dominant_index_curvature"},
+            metrics={"outlier_rate": 0.1},
+        )
+
+        self.assertEqual(score, 90.0)
+        self.assertEqual(metadata["fit_confidence"], "low")
+        self.assertFalse(high_outlier_rate)
+        self.assertEqual(
+            metadata["unconfirmed_review_features"],
+            ["dominant_middle_dip_y_local"],
+        )
+        self.assertEqual(deviations[0]["status"], "needs_review")
+
+    def test_high_outlier_rate_lowers_fit_confidence_only(self):
+        score, metadata, high_outlier_rate = _assess_component_review(
+            "orientation",
+            92.5,
+            [],
+            [],
+            set(),
+            {"outlier_rate": 0.2916667},
+        )
+
+        self.assertEqual(score, 92.5)
+        self.assertEqual(metadata["fit_confidence"], "medium")
+        self.assertTrue(high_outlier_rate)
+
+    def test_index_curvature_diagnostic_reports_z_and_range_distance(self):
+        diagnostic = _index_curvature_diagnostic(
+            np.asarray([2.0, 5.0]),
+            np.asarray([1.0, 3.0]),
+            np.asarray([1.0, 1.0]),
+        )
+
+        self.assertEqual(diagnostic["time_step"], 1)
+        self.assertEqual(diagnostic["z_score"], 5.0)
+        self.assertEqual(diagnostic["normalized_distance"], 1.0)
+        self.assertEqual(diagnostic["max_abs_z_score"], 5.0)
+
+    def test_aggregation_deduplicates_families_and_discounts_confidence(self):
+        components = {
+            group: {"score": 100.0}
+            for group in ("handshape", "location", "trajectory")
+        }
+        weights = dict.fromkeys(components, 1.0)
+        self.assertEqual(aggregate_v2_score(components, weights), 100)
+        components["trajectory"]["family_confidence"] = {"spatial": 0.5}
+        components["location"]["family_confidence"] = {"spatial": 0.4}
+        self.assertEqual(aggregate_v2_score(components, weights), 92.5)
+        components["handshape"]["family_confidence"] = {"handshape": 1.0}
+        self.assertEqual(aggregate_v2_score(components, weights), 77.5)
+        self.assertEqual(aggregate_v2_score(components, {"location": 1}), 94.0)
 
     def test_v2_missing_required_features_do_not_contaminate_template_or_score(self):
         sample = make_feature_sample(
@@ -799,7 +1071,9 @@ class DynamicTemplateTests(unittest.TestCase):
             "HELLO",
             loaded,
         )
-        self.assertEqual(no_hand["errors"], ["no_hand"])
+        self.assertEqual(no_hand["errors"], [])
+        self.assertEqual(no_hand["tracking_issue"], "no_hand")
+        self.assertEqual(no_hand["feedback_status"], "insufficient_data")
 
 
 if __name__ == "__main__":

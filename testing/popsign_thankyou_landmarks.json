@@ -1,5 +1,5 @@
 {
-  "method": "popsign_all_clips_v4_hand_fallback",
+  "method": "popsign_all_clips_v5_pooled_curvature",
   "target_label": "THANKYOU",
   "image_mirrored": false,
   "clips": [

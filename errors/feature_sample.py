@@ -33,7 +33,11 @@ from errors.error_detection_dynamic import (
     _measurement_threshold_key,
 )
 from errors.movement import N_MOVEMENT_FEATURES, get_movement_features
-from errors.threshold_config import GENERATED_FAMILIES
+from errors.threshold_config import (
+    GENERATED_FAMILIES,
+    GEOMETRIC_THRESHOLD_MIN_SIGNERS,
+    GEOMETRIC_THRESHOLD_PERCENTILES,
+)
 from features import feature_extraction as fe
 
 
@@ -360,6 +364,7 @@ def _prepare_samples(samples, target_frames, schema_version):
         quality = {}
         if schema_version == SCHEMA_VERSION_V2:
             valid = _feature_validity(features, sample.get("feature_validity"))
+            features = fe.bound_v2_curvature(features)
             source = np.asarray(sample.get("source_feature_validity", valid))
             if source.ndim != 2 or source.shape[1] != feature_count or source.dtype != bool or not len(source):
                 raise ValueError("Invalid source_feature_validity")
@@ -438,6 +443,32 @@ def _align_label_samples(samples, std_min):
     return np.stack(aligned), None
 
 
+def _pooled_curvature_std_floor(aligned_by_label):
+    values_by_feature = {
+        int(index): [] for index in fe.V2_CURVATURE_COLUMNS
+    }
+    for aligned, valid in aligned_by_label.values():
+        available = np.ones_like(aligned, dtype=bool) if valid is None else valid
+        for index in values_by_feature:
+            values = aligned[:, :, index][available[:, :, index]]
+            if values.size:
+                values_by_feature[index].append(values)
+
+    feature_stds = []
+    epsilon = np.finfo(float).eps
+    for values in values_by_feature.values():
+        if not values:
+            continue
+        pooled = np.concatenate(values)
+        if pooled.size > 1:
+            spread = float(np.std(pooled))
+            if np.isfinite(spread) and spread > epsilon:
+                feature_stds.append(spread)
+    if not feature_stds:
+        return None
+    return float(np.median(feature_stds))
+
+
 def build_dynamic_templates(
     samples, target_frames=32, *, schema_version=SCHEMA_VERSION
 ):
@@ -463,6 +494,15 @@ def build_dynamic_templates(
     }[schema_version]
     grouped = _prepare_samples(samples, target_frames, schema_version)
     labels = sorted(grouped)
+    aligned_by_label = {
+        label: _align_label_samples(grouped[label], std_min)
+        for label in labels
+    }
+    if schema_version == SCHEMA_VERSION_V2:
+        curvature_std_floor = _pooled_curvature_std_floor(aligned_by_label)
+        if curvature_std_floor is not None:
+            std_min = np.asarray(std_min, dtype=float).copy()
+            std_min[fe.V2_CURVATURE_COLUMNS] = curvature_std_floor
     means = []
     stds = []
     duration_means = []
@@ -488,7 +528,7 @@ def build_dynamic_templates(
             )
         )
         signer_groups = _signer_groups(label_samples)
-        aligned, valid = _align_label_samples(label_samples, std_min)
+        aligned, valid = aligned_by_label[label]
         aligned_valid = (
             np.ones_like(aligned, dtype=bool) if valid is None else valid
         )
@@ -567,17 +607,21 @@ def build_dynamic_templates(
 def _stable_geometric_features(signer_residuals):
     stable = {}
     for feature, values in signer_residuals.items():
-        if len(values) < 5:
+        values = np.asarray(values, dtype=float)
+        values = values[np.isfinite(values) & (values >= 0)]
+        if len(values) < GEOMETRIC_THRESHOLD_MIN_SIGNERS:
             continue
-        spread = float(np.median(values))
-        family_key = feature.split("__")
-        if len(family_key) == 3:
-            rule = GENERATED_FAMILIES[family_key[1]].threshold
-            signer_p90 = float(np.percentile(values, 90))
-            spread = max(spread, signer_p90 / rule.spread_multiplier)
-            if rule.spread_multiplier * spread > rule.maximum_delta:
-                continue
-        stable[feature] = spread
+        threshold, severe_threshold = np.percentile(
+            values, GEOMETRIC_THRESHOLD_PERCENTILES
+        )
+        if threshold <= 0 or not np.isfinite(severe_threshold):
+            continue
+        stable[feature] = {
+            "threshold": float(threshold),
+            "severe_threshold": float(max(threshold, severe_threshold)),
+            "signer_count": int(len(values)),
+            "source": "signer_loo_positive_residual_percentiles",
+        }
     return stable
 
 
@@ -595,11 +639,12 @@ def _loo_geometric_spread(residuals_by_signer, *, exclude_signer=None):
 def fit_scoring_calibration(
     samples, target_frames=32, *, geometric_spread=None, geometric_audit=None, cross_audit=None
 ):
-    """Fit legacy scores and optionally collect geometric LOO spread and flag counts.
+    """Fit per-clip LOO scores and optionally collect geometric spread and flag counts.
 
-    Geometry uses clip P90 absolute residuals in the feature's original units.
-    Clip medians weight each signer equally before the final median across signers.
-    A cross audit counts clips with production cross-measurement confirmations.
+    Geometry uses clip P90 absolute residuals or the absolute residual of a
+    phase/sequence statistic, in the feature's original units.
+    Scoring baselines use one held-out clip per fold. Geometric spread continues
+    to aggregate clip residuals by signer before cross-measurement audits.
     """
     by_label = defaultdict(list)
     for sample in samples:
@@ -613,6 +658,7 @@ def fit_scoring_calibration(
             for sample in examples
         )
         signers = defaultdict(list)
+        signer_for_clip = []
         for index, sample in enumerate(examples):
             signer = sample.get("signer_id")
             signer_key = (
@@ -621,20 +667,22 @@ def fit_scoring_calibration(
                 else f"__clip_{index}"
             )
             signers[signer_key].append(sample)
-        if len(signers) < 5:
+            signer_for_clip.append(signer_key)
+        if len(examples) < 5:
             continue
 
         records_by_group = defaultdict(list)
-        component_peaks_by_signer = defaultdict(dict)
-        feature_peaks_by_signer = defaultdict(lambda: defaultdict(dict))
+        component_peaks_by_clip = defaultdict(dict)
+        feature_peaks_by_clip = defaultdict(lambda: defaultdict(dict))
+        feature_signers = defaultdict(lambda: defaultdict(set))
         residuals_by_signer = {}
         audit_cases = []
-        for held_out_signer, held_out_samples in signers.items():
+        for clip_index, sample in enumerate(examples):
+            held_out_signer = signer_for_clip[clip_index]
             training_samples = [
-                sample
-                for signer, signer_samples in signers.items()
-                if signer != held_out_signer
-                for sample in signer_samples
+                training_sample
+                for index, training_sample in enumerate(examples)
+                if index != clip_index
             ]
             fold = build_dynamic_templates(
                 training_samples,
@@ -644,32 +692,32 @@ def fit_scoring_calibration(
             signer_metrics = defaultdict(list)
             signer_feature_peaks = defaultdict(lambda: defaultdict(list))
             signer_residuals = defaultdict(lambda: defaultdict(list))
-            for sample in held_out_samples:
-                residuals = {} if any(
-                    output is not None for output in (geometric_spread, geometric_audit, cross_audit)
-                ) else None
-                result = detect_errors(
-                    sample,
-                    label,
-                    fold,
-                    include_metrics=True,
-                    include_feature_statistics=True,
-                    geometric_residuals=residuals,
-                )
-                if residuals is not None:
-                    for group, features in residuals.items():
-                        for feature, value in features.items():
-                            signer_residuals[group][feature].append(value)
-                if geometric_audit is not None or cross_audit is not None:
-                    audit_cases.append((held_out_signer, sample, fold, residuals))
-                for group, component in result["components"].items():
-                    metrics = component.get("scoring_metrics")
-                    if metrics is None:
-                        continue
-                    signer_metrics[group].append(metrics)
-                    for feature, peak in metrics.get("feature_peak_abs_z", {}).items():
-                        signer_feature_peaks[group][feature].append(float(peak))
+            residuals = {} if any(
+                output is not None for output in (geometric_spread, geometric_audit, cross_audit)
+            ) else None
+            result = detect_errors(
+                sample,
+                label,
+                fold,
+                include_metrics=True,
+                include_feature_statistics=True,
+                geometric_residuals=residuals,
+            )
+            if residuals is not None:
+                for group, features in residuals.items():
+                    for feature, value in features.items():
+                        signer_residuals[group][feature].append(value)
+            if geometric_audit is not None or cross_audit is not None:
+                audit_cases.append((held_out_signer, sample, fold, residuals))
+            for group, component in result["components"].items():
+                metrics = component.get("scoring_metrics")
+                if metrics is None:
+                    continue
+                signer_metrics[group].append(metrics)
+                for feature, peak in metrics.get("feature_peak_abs_z", {}).items():
+                    signer_feature_peaks[group][feature].append(float(peak))
 
+            clip_key = f"clip_{clip_index:04d}"
             for group, metrics in signer_metrics.items():
                 record = {
                     "rmse": float(np.median([item["rmse"] for item in metrics])),
@@ -681,15 +729,19 @@ def fit_scoring_calibration(
                     ),
                 }
                 records_by_group[group].append(record)
-                component_peaks_by_signer[group][held_out_signer] = record[
+                component_peaks_by_clip[group][clip_key] = record[
                     "component_peak_abs_z"
                 ]
                 for feature, peaks in signer_feature_peaks[group].items():
-                    feature_peaks_by_signer[group][feature][held_out_signer] = float(
-                        max(peaks)
-                    )
+                    feature_peaks_by_clip[group][feature][clip_key] = float(max(peaks))
+                    feature_signers[group][feature].add(held_out_signer)
 
-            residuals_by_signer[held_out_signer] = signer_residuals
+            accumulated = residuals_by_signer.setdefault(
+                held_out_signer, defaultdict(lambda: defaultdict(list))
+            )
+            for group, features in signer_residuals.items():
+                for feature, values in features.items():
+                    accumulated[group][feature].extend(values)
 
         if geometric_spread is not None and signer_metadata_complete:
             geometric_spread[label] = _loo_geometric_spread(residuals_by_signer)
@@ -704,8 +756,9 @@ def fit_scoring_calibration(
                     result = detect_errors(sample, label, fold)
                     confirmed = {
                         "face_distance" if error["dimension"] == "distance" else "thumb_distance"
-                        for error in result["errors"] if isinstance(error, dict)
-                        and error["confidence_basis"] == "coincident_cross_measurement_support_pending_external_validation"
+                        for primary in result["errors"] if isinstance(primary, dict)
+                        for error in [primary, *primary.get("supporting_measurements", [])]
+                        if error["confidence_basis"] == "coincident_cross_measurement_support_pending_external_validation"
                     }
                     cross_counts["clips"] += 1
                     cross_counts["any"] += bool(confirmed)
@@ -745,8 +798,8 @@ def fit_scoring_calibration(
                 [item["outlier_rate"] for item in records], dtype=float
             )
             ordered_component_peaks = {
-                signer: float(component_peaks_by_signer[group][signer])
-                for signer in sorted(component_peaks_by_signer[group])
+                clip: float(component_peaks_by_clip[group][clip])
+                for clip in sorted(component_peaks_by_clip[group])
             }
             component_peaks = np.asarray(
                 list(ordered_component_peaks.values()), dtype=float
@@ -756,11 +809,11 @@ def fit_scoring_calibration(
             )
             feature_thresholds = {}
             feature_distributions = {}
-            feature_signer_distributions = {}
-            for feature, peaks_by_signer in feature_peaks_by_signer[group].items():
+            feature_clip_distributions = {}
+            for feature, peaks_by_clip in feature_peaks_by_clip[group].items():
                 ordered_peaks = {
-                    signer: float(peaks_by_signer[signer])
-                    for signer in sorted(peaks_by_signer)
+                    clip: float(peaks_by_clip[clip])
+                    for clip in sorted(peaks_by_clip)
                 }
                 values = np.asarray(list(ordered_peaks.values()), dtype=float)
                 if not values.size or not np.any(values > 0):
@@ -774,33 +827,35 @@ def fit_scoring_calibration(
                     "sample_count": int(values.size),
                     "reliable": (
                         signer_metadata_complete
-                        and int(values.size) >= BAD_THRESHOLD_MIN_SIGNERS
+                        and len(feature_signers[group][feature])
+                        >= BAD_THRESHOLD_MIN_SIGNERS
                     ),
                 }
                 feature_distributions[feature] = values.tolist()
-                feature_signer_distributions[feature] = ordered_peaks
+                feature_clip_distributions[feature] = ordered_peaks
             baselines[group] = {
                 "base_rmse": float(base),
                 "p90_rmse": float(p90),
                 "bad_rmse": float(bad_rmse),
                 "positive_p99_5_rmse": float(bad_rmse),
-                "bad_rmse_source": "positive_leave_one_signer_out_p99_5",
+                "bad_rmse_source": "positive_leave_one_clip_out_p99_5",
                 "expected_outlier_rate": float(
                     np.percentile(outlier_values, REVIEW_PERCENTILE)
                 ),
                 "sample_count": len(records),
                 "clip_count": len(examples),
                 "signer_count": len(signers),
+                "fold_method": "leave_one_clip_out",
                 "signer_metadata_complete": signer_metadata_complete,
                 "bad_threshold_min_signers": BAD_THRESHOLD_MIN_SIGNERS,
                 "bad_threshold_reliable": (
                     signer_metadata_complete
-                    and len(records) >= BAD_THRESHOLD_MIN_SIGNERS
+                    and len(signers) >= BAD_THRESHOLD_MIN_SIGNERS
                 ),
                 "component_peak_abs_z_distribution": component_peaks.tolist(),
-                "component_peak_abs_z_by_signer": ordered_component_peaks,
+                "component_peak_abs_z_by_clip": ordered_component_peaks,
                 "feature_peak_abs_z_distribution": feature_distributions,
-                "feature_peak_abs_z_by_signer": feature_signer_distributions,
+                "feature_peak_abs_z_by_clip": feature_clip_distributions,
                 "feature_thresholds": feature_thresholds,
             }
         calibration[label] = baselines

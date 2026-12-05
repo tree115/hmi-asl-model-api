@@ -15,6 +15,7 @@ from ai.gesturesign_features import landmarks
 
 _V2_BASE_LAYOUT = gesture_feature_layout("hands_pose_lips")
 FEATURE_SCHEMA_VERSION_V2 = 2
+V2_FEATURE_PROFILE = "palm_canonical_curvature_bounded"
 V2_ARM_START = _V2_BASE_LAYOUT.sequence_dim
 V2_HANDSHAPE_START = V2_ARM_START + 6
 V2_LOCAL_TIPS_START = V2_HANDSHAPE_START + 16
@@ -22,6 +23,28 @@ V2_BILATERAL_START = V2_LOCAL_TIPS_START + 20
 V2_FACE_START = V2_BILATERAL_START + 4
 V2_MASK_START = V2_FACE_START + 40
 FEATURE_COUNT_V2 = V2_MASK_START + 6
+
+
+FINGER_CURVATURE_MIN = 1.0
+FINGER_CURVATURE_MAX = 3.0
+V2_CURVATURE_COLUMNS = V2_HANDSHAPE_START + np.r_[0:5, 8:13]
+_V2_CURVATURE_COLUMNS = V2_CURVATURE_COLUMNS
+
+
+def bound_v2_curvature(features):
+    """Bound legacy curvature columns while retaining the zero missing-value sentinel."""
+    curvature = features[..., _V2_CURVATURE_COLUMNS]
+    bounded = np.where(
+        curvature == 0,
+        curvature,
+        np.clip(curvature, FINGER_CURVATURE_MIN, FINGER_CURVATURE_MAX),
+    )
+    if np.array_equal(curvature, bounded):
+        return features
+    features = features.copy()
+    features[..., _V2_CURVATURE_COLUMNS] = bounded
+    return features
+
 
 # biến tọa độ bàn tay thành đặc trưng số -> mô hình nhận dạng
 # đặc trưng gồm: hình dạng bàn tay, góc giữa các ngón tay, vị trí của cổ tay và ngón tay, vận tốc của cổ tay
@@ -642,7 +665,9 @@ def extract_hand_features_v2(
                 where=direct > eps,
             )
             hand_shape[:, hand_index * 8 + finger_index] = np.where(
-                hand_valid & (direct > eps), ratio, 0.0
+                hand_valid & (direct > eps),
+                np.clip(ratio, FINGER_CURVATURE_MIN, FINGER_CURVATURE_MAX),
+                0.0,
             )
             shape_valid[:, hand_index * 8 + finger_index] = hand_valid & (direct > eps)
 

@@ -1,0 +1,12 @@
+clip,replay,scenario,sign_identity,trajectory_ok,label_source
+gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1,hello_test_output/gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1.landmarks.json,original,HELLO,yes,dataset + sampled video review (provisional)
+gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0,hello_test_output/gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0.landmarks.json,original,HELLO,yes,user: correct HELLO; trajectory: provisional video review
+gtsignstudy4a.8033-hello-2023_01_29_11_53_17.074-0,hello_test_output/gtsignstudy4a.8033-hello-2023_01_29_11_53_17.074-0.landmarks.json,original,HELLO,yes,dataset + sampled video review (provisional)
+gtsignstudy4a.8035-hello-2023_01_31_13_25_12.529-0,hello_test_output/gtsignstudy4a.8035-hello-2023_01_31_13_25_12.529-0.landmarks.json,original,HELLO,yes,dataset + sampled video review (provisional)
+gtsignstudy4a.8037-hello-2023_01_26_23_17_55.552-0,hello_test_output/gtsignstudy4a.8037-hello-2023_01_26_23_17_55.552-0.landmarks.json,original,HELLO,yes,dataset + sampled video review (provisional)
+tuyen4,hello_test_output/tuyen4.landmarks.json,original,OTHER,uncertain,user: intentionally different sign; HELLO trajectory unrated
+tuyen_hello,hello_test_output/tuyen_hello.landmarks.json,original,HELLO,uncertain,user: HELLO attempt with folded thumb and lowered hand; trajectory unrated
+book_as_hello,book_test_output/gtsignstudy4a.8036-book-2023_01_23_20_33_47.255-0.landmarks.json,wrong_sign,BOOK,unrated,dataset sign; deliberately scored against HELLO
+thankyou_as_hello,thankyou_test_output/gtsignstudy4a.8032-thankyou-2023_01_27_13_21_42.008-0.landmarks.json,wrong_sign,THANKYOU,unrated,dataset sign; deliberately scored against HELLO
+8032_reverse,hello_test_output/gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0.landmarks.json,reverse,unrated,no,synthetic control: reversed stroke
+8032_repeat,hello_test_output/gtsignstudy4a.8032-hello-2023_01_27_13_20_15.089-0.landmarks.json,repeat,unrated,no,synthetic control: whole stroke repeated

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from itertools import combinations
 from os import PathLike
 from pathlib import Path
 
@@ -14,9 +15,10 @@ from errors.orientation import (
     N_ORIENTATION_FEATURES,
     ORIENTATION_FEATURES,
 )
-from errors.measurement_families import generated_observations
+from errors.measurement_families import generated_observations, measurement_layers
 from errors.threshold_config import (
     FACE_REFERENCE_MAX_DISTANCE,
+    CONFIRMED_COMPONENT_SCORE_CAPS,
     CROSS_ERROR_CONFIDENCE,
     CROSS_FACE_MIN_PAIRS,
     CROSS_FACE_MIN_DELTA,
@@ -24,13 +26,14 @@ from errors.threshold_config import (
     CROSS_THUMB_MIN_PAIRS,
     CROSS_THUMB_MIN_DELTA,
     GENERATED_FAMILIES,
+    HIGH_OUTLIER_RATE_THRESHOLD,
+    HAND_VERTICAL_LANDMARKS,
+    HAND_VERTICAL_MIN_LANDMARKS,
+    HANDSHAPE_CORROBORATION_FINGERS,
+    HANDSHAPE_CORROBORATION_SECONDS,
+    HANDSHAPE_CORROBORATION_RATIO,
     SCORE_ERROR_COMPONENT_CAP_DROP,
     SCORE_ERROR_MIN_CONFIDENCE,
-    SCORE_ERROR_OVERALL_MARGIN,
-    SCORE_ERROR_PENALTY_SCALE,
-    SCORE_ERROR_TOTAL_PENALTY_CAP,
-    SCORE_ERROR_Z_FULL,
-    SCORE_ERROR_Z_START,
     MOTION_TIMING_TOTAL_MINIMUM_RATIO,
     MOTION_TIMING_TOTAL_MINIMUM_SECONDS,
     SPATIAL_PEER_MINIMUM,
@@ -39,11 +42,14 @@ from errors.threshold_config import (
     TIP_ONLY_SECONDS,
     TIP_ONLY_TOLERANCE_FACTOR,
     SCORING_CACHE_VERSION,
-    THRESHOLD_CONFIG,
 )
 from features.feature_extraction import (
     FEATURE_COUNT_V2,
+    FINGER_CURVATURE_MAX,
+    FINGER_CURVATURE_MIN,
     V2_ARM_START,
+    V2_CURVATURE_COLUMNS,
+    bound_v2_curvature,
     V2_BILATERAL_START,
     V2_FACE_START,
     V2_HANDSHAPE_START,
@@ -346,6 +352,7 @@ _GROUPS_WITH_DURATION = {
     SCHEMA_VERSION_V2: GROUPS_WITH_DURATION_V2,
 }
 _FEATURES = {SCHEMA_VERSION: FEATURES, SCHEMA_VERSION_V2: FEATURES_V2}
+_CURVATURE_FEATURES_V2 = frozenset(int(index) for index in V2_CURVATURE_COLUMNS)
 _WEIGHTS = {SCHEMA_VERSION: WEIGHTS, SCHEMA_VERSION_V2: WEIGHTS_V2}
 _MOVEMENT_FEATURES = {
     SCHEMA_VERSION: MOVEMENT_FEATURES,
@@ -433,6 +440,26 @@ def _validate_template_arrays(
 
 
 # tải lên template động (tạm chưa có)
+def read_scoring_sidecar(template_path, *, fingerprint=None):
+    """Read calibration metadata for the exact template revision."""
+    template_path = Path(template_path)
+    scoring_path = template_path.with_suffix(".scoring.json")
+    try:
+        cache = json.loads(scoring_path.read_text(encoding="utf-8"))
+        template_mtime = template_path.stat().st_mtime_ns
+    except (OSError, ValueError):
+        return None
+    if (
+        not isinstance(cache, dict)
+        or cache.get("version") != SCORING_CACHE_VERSION
+        or cache.get("template_mtime_ns") != template_mtime
+        or not isinstance(cache.get("geometric_spread"), dict)
+        or (fingerprint is not None and cache.get("sources") != fingerprint)
+    ):
+        return None
+    return cache
+
+
 def load_templates(path):
     """Load dynamic templates with per-step and whole-sequence statistics."""
     with np.load(path, allow_pickle=False) as data:
@@ -549,20 +576,11 @@ def load_templates(path):
                 raise ValueError("handedness_counts must sum to sample_counts")
             templates["handedness_classes"] = np.asarray(HANDEDNESS_CLASSES)
             templates["handedness_counts"] = counts.astype(np.int64)
-        scoring_path = (
-            Path(path).with_suffix(".scoring.json") if isinstance(path, (str, PathLike)) else None
-        )
-        if scoring_path is not None and scoring_path.is_file():
-            try:
-                scoring = json.loads(scoring_path.read_text(encoding="utf-8"))
-                if (
-                    scoring.get("version") == SCORING_CACHE_VERSION
-                    and scoring.get("template_mtime_ns") == Path(path).stat().st_mtime_ns
-                ):
-                    templates["geometric_spread"] = scoring.get("geometric_spread", {})
-            except (OSError, ValueError, AttributeError):
-                # Legacy templates and unavailable caches use configured caps.
-                pass
+        if isinstance(path, (str, PathLike)):
+            scoring = read_scoring_sidecar(path)
+            if scoring is not None:
+                templates["geometric_spread"] = scoring["geometric_spread"]
+                templates["scoring_calibration"] = scoring.get("calibration", {})
         return templates
 
 
@@ -986,11 +1004,12 @@ def _soft_core_penalty(core_rates, feature_metadata, names, group):
     return float(penalty), shares
 
 
-def _weighted_scoring_metrics(z, weights, global_z):
+def _weighted_scoring_metrics(z, weights, global_z, *, outlier_z=None):
     valid = np.isfinite(z)
     cell_weights = valid * weights
     total_weight = cell_weights.sum()
     squared = np.where(valid, np.minimum(np.abs(z), 4.0) ** 2, 0.0)
+    diagnostic_z = z if outlier_z is None else outlier_z
     if total_weight == 0 and not global_z.size:
         return None
     return {
@@ -999,10 +1018,45 @@ def _weighted_scoring_metrics(z, weights, global_z):
             / (total_weight + global_z.size)
         )),
         "outlier_rate": (
-            float(np.sum(cell_weights * (np.abs(z) >= 2)) / total_weight)
+            float(np.sum(cell_weights * (np.abs(diagnostic_z) >= 2)) / total_weight)
             if total_weight else 0.0
         ),
         "tracking_coverage": float(valid[:, weights > 0].mean()) if (weights > 0).any() else 0.0,
+    }
+
+
+def _scoring_metric_deviations(z, actual, reference, indices, schema_version):
+    values = np.asarray(z, dtype=float).copy()
+    if schema_version != SCHEMA_VERSION_V2:
+        return values
+    curvature_range = FINGER_CURVATURE_MAX - FINGER_CURVATURE_MIN
+    for column, index in enumerate(indices):
+        if int(index) in _CURVATURE_FEATURES_V2:
+            values[:, column] = (
+                actual[:, column] - reference[:, column]
+            ) / curvature_range
+    return values
+
+
+def _index_curvature_diagnostic(z, actual, reference):
+    valid = np.isfinite(z) & np.isfinite(actual) & np.isfinite(reference)
+    if not valid.any():
+        return None
+    valid_steps = np.flatnonzero(valid)
+    distances = (
+        np.abs(actual[valid] - reference[valid])
+        / (FINGER_CURVATURE_MAX - FINGER_CURVATURE_MIN)
+    )
+    max_distance_index = int(np.argmax(distances))
+    time_step = int(valid_steps[max_distance_index])
+    return {
+        "time_step": time_step,
+        "z_score": round(float(z[time_step]), 2),
+        "normalized_distance": round(float(distances[max_distance_index]), 4),
+        "max_abs_z_score": round(float(np.max(np.abs(z[valid]))), 2),
+        "max_normalized_distance": round(float(np.max(distances)), 4),
+        "reference": round(float(reference[time_step]), 4),
+        "actual": round(float(actual[time_step]), 4),
     }
 
 
@@ -1069,6 +1123,15 @@ def _temporal_deviation(
         "unit": metadata["unit"],
         "z_score": round(float(z[time_index, local_feature]), 2),
     }
+    if metadata["feature"].endswith("_curvature"):
+        deviation["normalized_distance"] = round(
+            abs(
+                float(actual[time_index, local_feature])
+                - float(reference[time_index, local_feature])
+            )
+            / (FINGER_CURVATURE_MAX - FINGER_CURVATURE_MIN),
+            4,
+        )
     if "finger" in metadata:
         deviation["finger"] = metadata["finger"]
     return deviation
@@ -1104,8 +1167,12 @@ def _annotate_deviation(deviation):
 
 def _measurement_threshold_key(component, feature):
     parts = feature.split("__")
-    if len(parts) == 3 and parts[1] in GENERATED_FAMILIES:
-        return component, parts[1]
+    if len(parts) == 3:
+        if component == "location" and parts[1:] == ["raised_height", "median"]:
+            return component, "raised_height"
+        family = GENERATED_FAMILIES.get(parts[1])
+        if family is not None and family.operation is not None:
+            return component, parts[1]
     if component == "location":
         if feature == "dominant_other_wrist_distance":
             return "distance", "inter_wrist_distance"
@@ -1117,10 +1184,14 @@ def _measurement_threshold_key(component, feature):
         if feature.startswith("dominant_other_wrist_"):
             return "location", f"inter_hand_offset_{axis}"
         for side in ("dominant", "other"):
+            for point in HAND_VERTICAL_LANDMARKS:
+                prefix = f"{side}_{point}_"
+                if axis == "y" and feature == f"{prefix}y":
+                    return "location", f"shoulder_relative_{axis}"
+                if point in {"wrist", "middle_tip"} and feature == f"{prefix}x":
+                    return "location", f"shoulder_relative_{axis}"
             for point in ("wrist", "middle_tip"):
                 prefix = f"{side}_{point}_"
-                if feature == f"{prefix}{axis}":
-                    return "location", f"shoulder_relative_{axis}"
                 if feature in {
                     f"{prefix}{anchor}_{axis}"
                     for anchor in ("forehead", "nose", "eyes", "mouth", "chin")
@@ -1147,6 +1218,79 @@ def _measurement_threshold_key(component, feature):
     return None
 
 
+def _hand_vertical_member_from_anchor_feature(feature):
+    parts = feature.split("__")
+    if (
+        len(parts) != 3
+        or parts[1] not in {"face_offset", "shoulder_offset", "torso_offset"}
+        or parts[2] not in {"y", "median_y"}
+    ):
+        return None
+    for side in ("dominant", "other"):
+        for point in HAND_VERTICAL_LANDMARKS:
+            member = f"{side}_{point}"
+            if parts[0].startswith(f"{member}_"):
+                return f"{member}_y"
+    return None
+
+
+def _unconfirmed_non_geometric_features(
+    component, deviations, confirmed_features
+):
+    return sorted(
+        {
+            item["feature"]
+            for item in deviations
+            if item.get("severity") == "major"
+            and item.get("sustained_error_rate", 0.0) >= MIN_SUSTAINED_TIME_RATIO
+            and item["feature"] not in confirmed_features
+            and _measurement_threshold_key(component, item["feature"]) is None
+        }
+    )
+
+
+def _assess_component_review(
+    component,
+    score,
+    statistical_deviations,
+    geometric_review,
+    confirmed_features,
+    metrics,
+):
+    review_features = {
+        item["feature"]
+        for item in statistical_deviations
+        if item["feature"] not in confirmed_features
+    }
+    has_review = bool(review_features or geometric_review)
+    high_outlier_rate = (
+        metrics is not None
+        and metrics["outlier_rate"] >= HIGH_OUTLIER_RATE_THRESHOLD
+    )
+    severe_unconfirmed = _unconfirmed_non_geometric_features(
+        component, statistical_deviations, confirmed_features
+    )
+
+    reasons = []
+    if has_review:
+        reasons.append("needs_review")
+    if high_outlier_rate:
+        reasons.append("high_outlier_rate")
+    if severe_unconfirmed:
+        reasons.append("major_persistent_unconfirmed_non_geometric_deviation")
+    if not reasons:
+        return score, {}, high_outlier_rate
+
+    return score, {
+        "fit_confidence": "low" if severe_unconfirmed else "medium",
+        "review_reasons": reasons,
+        **(
+            {"unconfirmed_review_features": severe_unconfirmed}
+            if severe_unconfirmed else {}
+        ),
+    }, high_outlier_rate
+
+
 def _sustained_geometry(mask, query_steps, minimum_steps, minimum_query_span):
     sustained = _keep_consecutive_runs(mask, minimum_steps)
     edges = np.flatnonzero(np.diff(np.r_[False, sustained, False]))
@@ -1156,10 +1300,44 @@ def _sustained_geometry(mask, query_steps, minimum_steps, minimum_query_span):
     return sustained
 
 
-def _geometric_tolerance(rule, spread):
-    if not isinstance(spread, (int, float)) or not np.isfinite(spread) or spread < 0:
-        return rule.maximum_delta if np.isfinite(rule.maximum_delta) else rule.minimum_delta
-    return float(np.clip(rule.spread_multiplier * spread, rule.minimum_delta, rule.maximum_delta))
+def _geometric_tolerance(rule, threshold_data):
+    del rule
+    threshold = (
+        threshold_data.get("threshold")
+        if isinstance(threshold_data, Mapping)
+        else threshold_data
+    )
+    if (
+        not isinstance(threshold, (int, float))
+        or not np.isfinite(threshold)
+        or threshold <= 0
+    ):
+        return None
+    return float(threshold)
+
+
+def _geometric_severe_tolerance(threshold_data):
+    if not isinstance(threshold_data, Mapping):
+        return None
+    threshold = threshold_data.get("severe_threshold")
+    if not isinstance(threshold, (int, float)) or not np.isfinite(threshold):
+        return None
+    return float(threshold)
+
+
+def _physical_strength(delta, tolerance, rule, severe_tolerance=None):
+    if severe_tolerance is not None and severe_tolerance > tolerance:
+        denominator = severe_tolerance - tolerance
+    else:
+        denominator = tolerance * (rule.bad_multiplier - 1)
+    return float(np.clip(
+        (abs(delta) - tolerance) / denominator,
+        0.0, 1.0,
+    ))
+
+
+def _severity_label(strength):
+    return "major" if strength >= 2 / 3 else "moderate" if strength >= 1 / 3 else "minor"
 
 
 def _same_direction_runs(mask, delta, query_steps, minimum_steps, minimum_span):
@@ -1169,22 +1347,274 @@ def _same_direction_runs(mask, delta, query_steps, minimum_steps, minimum_span):
     )
 
 
+def _longest_true_run(mask, query_steps):
+    mask = np.asarray(mask, dtype=bool)
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False].astype(np.int8)))
+    best_frames = 0
+    best_span = 0.0
+    for start, end in zip(edges[::2], edges[1::2]):
+        frames = end - start
+        span = float(query_steps[end - 1] - query_steps[start])
+        if frames > best_frames or (frames == best_frames and span > best_span):
+            best_frames = frames
+            best_span = span
+    return best_frames, best_span
+
+
+def _hand_vertical_group_runs(
+    z,
+    deltas,
+    indices,
+    metadata,
+    spread_by_feature,
+    query_steps,
+    quality,
+    anchor_classes,
+    pending_vertical_support,
+):
+    feature_columns = {
+        metadata[index]["feature"]: column for column, index in enumerate(indices)
+    }
+    supported = {}
+    diagnostics = {}
+    minimum_steps = MIN_SUSTAINED_STEPS
+    minimum_span = minimum_steps - 1
+    for side in ("dominant", "other"):
+        members = {}
+        for point in HAND_VERTICAL_LANDMARKS:
+            feature = f"{side}_{point}_y"
+            column = feature_columns.get(feature)
+            if column is None:
+                continue
+            threshold_data = spread_by_feature.get(feature)
+            threshold = _geometric_tolerance(
+                GENERATED_FAMILIES["shoulder_relative_y"].threshold,
+                threshold_data,
+            )
+            if threshold is None or _tracking_coverage_for_error(
+                {}, feature, quality
+            ) < MIN_COVERAGE:
+                continue
+            values = deltas[:, column]
+            valid = np.isfinite(z[:, column]) & np.isfinite(query_steps)
+            members[feature] = (
+                column,
+                threshold_data,
+                valid & (np.abs(values) > threshold),
+            )
+
+        if len(members) < HAND_VERTICAL_MIN_LANDMARKS:
+            continue
+        direction_runs = []
+        largest_overlap = 0
+        largest_primary_overlap = 0
+        longest_run = 0
+        longest_span = 0.0
+        for direction in (-1, 1):
+            primary_masks = {
+                feature: candidate & (direction * deltas[:, column] > 0)
+                for feature, (column, _, candidate) in members.items()
+            }
+            corroborating_masks = {}
+            for feature in members:
+                pending = [
+                    mask
+                    for _, mask, sign in pending_vertical_support.get(feature, ())
+                    if sign == direction
+                ]
+                corroborating_masks[feature] = (
+                    np.logical_or.reduce(pending)
+                    if pending else np.zeros(len(query_steps), dtype=bool)
+                )
+            masks = {
+                feature: primary_masks[feature] | corroborating_masks[feature]
+                for feature in members
+            }
+            count = np.sum(np.stack(list(masks.values())), axis=0)
+            primary_count = np.sum(np.stack(list(primary_masks.values())), axis=0)
+            largest_primary_overlap = max(
+                largest_primary_overlap, int(np.max(primary_count))
+            )
+            qualifying = (
+                (count >= HAND_VERTICAL_MIN_LANDMARKS)
+                & (primary_count >= 1)
+            )
+            largest_overlap = max(largest_overlap, int(np.max(count)))
+            run_frames, run_span = _longest_true_run(qualifying, query_steps)
+            if run_frames > longest_run or (
+                run_frames == longest_run and run_span > longest_span
+            ):
+                longest_run, longest_span = run_frames, run_span
+            direction_runs.append(
+                (
+                    masks,
+                    primary_masks,
+                    corroborating_masks,
+                    direction,
+                    _sustained_geometry(
+                        qualifying,
+                        query_steps,
+                        minimum_steps,
+                        minimum_span,
+                    ),
+                )
+            )
+        pending_features = set()
+        for _, _, _, direction, run in direction_runs:
+            for entries in pending_vertical_support.values():
+                for pending_feature, pending_mask, pending_sign in entries:
+                    if (
+                        pending_feature.startswith(f"{side}_")
+                        and pending_sign == direction
+                        and np.logical_and(
+                        pending_mask, run
+                        ).any()
+                    ):
+                        pending_features.add(pending_feature)
+        for feature, (column, threshold_data, candidate) in members.items():
+            anchor_data = anchor_classes.get(feature)
+            semantic_mismatch = np.zeros_like(candidate)
+            if anchor_data is not None:
+                actual_class, reference_class = anchor_data
+                semantic_mismatch = (
+                    (actual_class != "unknown")
+                    & (reference_class != "unknown")
+                    & (actual_class != reference_class)
+                )
+            diagnostics[feature] = {
+                "group": f"hand_vertical:{side}",
+                "required_landmarks": HAND_VERTICAL_MIN_LANDMARKS,
+                "max_same_direction_landmarks": largest_overlap,
+                "minimum_primary_landmarks": 1,
+                "max_primary_landmarks": largest_primary_overlap,
+                "required_consecutive_frames": minimum_steps,
+                "observed_consecutive_frames": longest_run,
+                "required_query_span": minimum_span,
+                "observed_query_span": round(longest_span, 3),
+                "semantic_anchor_mismatch_frames": int(
+                    np.count_nonzero(candidate & semantic_mismatch)
+                ),
+                "corroborating_pending_features": sorted(pending_features),
+            }
+        for feature in members:
+            for _, primary_masks, _, _, run in direction_runs:
+                active = primary_masks[feature] & run
+                if active.any():
+                    supported[feature] = supported.get(
+                        feature, np.zeros_like(active)
+                    ) | active
+    return supported, diagnostics
+
+
+def _raised_hand_phase(height, valid):
+    """Find a sustained upper position followed by a lower terminal position."""
+    if not (valid[0] and valid[-1]) or valid.mean() < MIN_COVERAGE:
+        return None
+    excursion = GENERATED_FAMILIES["raised_height"].threshold.minimum_delta
+    high = np.percentile(height[valid], 20)  # Image y increases downwards.
+    if height[-1] - high < excursion:
+        return None
+    raised = _keep_consecutive_runs(valid & (height <= high + excursion / 2), MIN_SUSTAINED_STEPS)
+    if not raised.any():
+        return None
+    release = np.arange(len(height)) > np.flatnonzero(raised)[-1]
+    return raised, release
+
+
+def _raised_height_strength(
+    delta, valid, raised, query_steps, duration, query_length, spread, feature, residuals, sustained,
+):
+    # Intervals carry source time. Repeated DTW steps have zero weight.
+    widths = np.diff(query_steps)
+    active = raised[1:] & raised[:-1] & np.isfinite(widths) & (widths > 0)
+    tracked = active & valid[1:] & valid[:-1]
+    if not tracked.any() or widths[tracked].sum() < MIN_COVERAGE * widths[active].sum():
+        return 0.0
+    offsets = (delta[1:] + delta[:-1]) / 2
+    order = np.argsort(offsets[tracked])
+    weights = np.cumsum(widths[tracked][order])
+    median = offsets[tracked][order][np.searchsorted(weights, weights[-1] / 2)]
+    key = f"{feature}__raised_height__median"
+    if residuals is not None:
+        residuals[key] = abs(float(median))
+    if key not in spread or median <= 0 or not duration or query_length <= 1:
+        return 0.0
+    rule = GENERATED_FAMILIES["raised_height"].threshold
+    threshold_data = spread[key]
+    tol = _geometric_tolerance(rule, threshold_data)
+    if tol is None:
+        return 0.0
+    above = raised & valid & (delta > tol)
+    run = _sustained_geometry(
+        above, query_steps, MIN_SUSTAINED_STEPS, rule.minimum_seconds * (query_length - 1) / duration
+    )
+    if not (run & sustained).any():
+        return 0.0
+    return _physical_strength(
+        median, tol, rule, _geometric_severe_tolerance(threshold_data)
+    )
+
+
+def _corroborated_finger_strengths(curves, query_steps, minimum_steps, minimum_span):
+    """Score only the severity shared by distinct fingers of the same hand."""
+    result = {}
+    by_hand_direction = {}
+    for feature, sign, curve in curves:
+        side = feature.split("_", 1)[0]
+        by_hand_direction.setdefault((side, sign), []).append((feature, curve))
+    for fingers in by_hand_direction.values():
+        for group in combinations(fingers, HANDSHAPE_CORROBORATION_FINGERS):
+            joint = np.minimum.reduce([curve for _, curve in group])
+            for level in np.unique(joint[joint >= 2 / 3])[::-1]:
+                if _sustained_geometry(joint >= level, query_steps, minimum_steps, minimum_span).any():
+                    for name, _ in group:
+                        result[name] = max(result.get(name, 0.0), float(level))
+                    break
+    return result
+
+
 def _geometric_deviations(
     component, z, actual, reference, spread_by_feature, indices, names, metadata,
     *, query_steps, query_length, duration, quality, residuals=None, strengths=None,
+    corroborated=None, reference_valid=None, face_support=None, anchor_classes=None,
+    pending_vertical_support=None,
 ):
     confirmed = []
     review = []
+    finger_curves = []
     columns = {metadata[index]["feature"]: col for col, index in enumerate(indices)}
     deltas = actual - reference
     minimum_steps = max(MIN_SUSTAINED_STEPS, int(np.ceil(len(z) * MIN_SUSTAINED_TIME_RATIO)))
+    anchor_classes = anchor_classes or {}
+    pending_vertical_support = pending_vertical_support or {}
+    vertical_group_runs = {}
+    vertical_group_diagnostics = {}
+    if component == "location":
+        vertical_group_runs, vertical_group_diagnostics = _hand_vertical_group_runs(
+            z,
+            deltas,
+            indices,
+            metadata,
+            spread_by_feature,
+            query_steps,
+            quality,
+            anchor_classes,
+            pending_vertical_support,
+        )
+    phases = {}
+    if component == "location":
+        for side in ("dominant", "other"):
+            tip = columns.get(f"{side}_middle_tip_y")
+            if tip is not None:
+                mask = np.isfinite(reference[:, tip]) if reference_valid is None else reference_valid[:, tip]
+                phases[side] = _raised_hand_phase(reference[:, tip], mask)
     for column, index in enumerate(indices):
         feature = metadata[index]["feature"]
         key = _measurement_threshold_key(component, feature)
         if key is None:
             continue
-        group, measurement = key
-        rule = THRESHOLD_CONFIG[group][measurement]
+        _, measurement = key
+        rule = GENERATED_FAMILIES[measurement].threshold
         minimum_query_span = MIN_SUSTAINED_STEPS - 1
         if duration is not None and duration > 0:
             minimum_query_span = max(
@@ -1208,11 +1638,26 @@ def _geometric_deviations(
             )
         if residuals is not None and coverage >= MIN_COVERAGE and valid.any():
             residuals[feature] = float(np.percentile(np.abs(delta[valid]), 90))
-        tolerance = _geometric_tolerance(rule, spread_by_feature.get(feature))
+        threshold_data = spread_by_feature.get(feature)
+        tolerance = _geometric_tolerance(rule, threshold_data)
+        if tolerance is None:
+            continue
+        phase = phases.get(feature.split("_", 1)[0]) if measurement == "shoulder_relative_y" else None
+        if phase is not None:
+            # A hand returning a little earlier can already be at its template end height.
+            # A drop beyond the normal return envelope remains eligible.
+            raised, release = phase
+            reached_height = valid & raised & (np.abs(delta) <= tolerance)
+            if (reference_valid is None or reference_valid[-1, column]) and _sustained_geometry(
+                reached_height, query_steps, minimum_steps, minimum_query_span
+            ).any():
+                valid &= ~(release & (delta > 0) & (actual[:, column] <= reference[-1, column] + tolerance))
         exceeds = valid & (np.abs(delta) > tolerance)
         supported = exceeds
         paired_run = tip_run = np.zeros_like(exceeds)
-        if measurement.startswith(("shoulder_relative_", "displacement_")):
+        if measurement == "shoulder_relative_y":
+            supported = vertical_group_runs.get(feature, np.zeros_like(exceeds))
+        elif measurement.startswith(("shoulder_relative_", "displacement_")):
             # A shift of the whole hand should move both points on the same axis.
             peer = (
                 feature.replace("_wrist_", "_middle_tip_")
@@ -1222,24 +1667,19 @@ def _geometric_deviations(
             support_column = columns.get(peer)
             if support_column is not None:
                 peer_delta = deltas[:, support_column]
-                peer_tolerance = _geometric_tolerance(rule, spread_by_feature.get(peer))
+                peer_threshold_data = spread_by_feature.get(peer)
+                peer_tolerance = _geometric_tolerance(rule, peer_threshold_data)
+                if peer_tolerance is None:
+                    supported = np.zeros_like(exceeds)
+                    peer_valid = np.zeros_like(exceeds)
+                else:
+                    peer_valid = np.isfinite(z[:, support_column])
                 peer_valid = np.isfinite(z[:, support_column])
                 same_direction = peer_valid & (np.sign(delta) == np.sign(peer_delta))
-                supported = exceeds & same_direction & (np.abs(peer_delta) > peer_tolerance)
+                if peer_tolerance is not None:
+                    supported = exceeds & same_direction & (np.abs(peer_delta) > peer_tolerance)
                 seconds_to_steps = (query_length - 1) / duration if duration else 0.0
-                if measurement == "shoulder_relative_y":
-                    # Corroboration allows a smaller vertical shift when both
-                    # landmarks agree throughout a longer interval.
-                    joint = (
-                        valid & same_direction
-                        & (np.abs(delta) > max(SPATIAL_PEER_MINIMUM, SPATIAL_PEER_RATIO * tolerance))
-                        & (np.abs(peer_delta) > max(SPATIAL_PEER_MINIMUM, SPATIAL_PEER_RATIO * peer_tolerance))
-                    )
-                    paired_run = _same_direction_runs(
-                        joint, delta, query_steps, minimum_steps,
-                        max(minimum_query_span, SPATIAL_PEER_SECONDS * seconds_to_steps),
-                    )
-                if "_middle_tip_" in feature:
+                if "_middle_tip_" in feature and peer_tolerance is not None:
                     # A fingertip can follow the wrong path even when the wrist
                     # barely moves. Reject strong motion in the opposite direction.
                     opposite = (np.sign(delta) != np.sign(peer_delta)) & (
@@ -1258,6 +1698,12 @@ def _geometric_deviations(
         sustained = paired_run | tip_run | _same_direction_runs(
             supported, delta, query_steps, minimum_steps, minimum_query_span
         )
+        phase_strength = 0.0
+        if phase is not None and coverage >= MIN_COVERAGE:
+            phase_strength = _raised_height_strength(
+                delta, valid, phase[0], query_steps, duration, query_length,
+                spread_by_feature, feature, residuals, sustained,
+            )
         if not (exceeds.any() or sustained.any()):
             continue
         is_confirmed = sustained.any() and coverage >= MIN_COVERAGE
@@ -1273,24 +1719,82 @@ def _geometric_deviations(
         )
         item["time_step"] = step
         _annotate_deviation(item)
-        if is_confirmed:
-            bad = tolerance * rule.bad_multiplier
-            scoring_tolerance = tolerance
-            if paired_run[step]:
-                scoring_tolerance = min(
-                    tolerance, max(SPATIAL_PEER_MINIMUM, SPATIAL_PEER_RATIO * tolerance)
-                )
-            strength = float(np.clip(
-                (abs(delta[step]) - scoring_tolerance) / (bad - scoring_tolerance), 0, 1
-            ))
-            item["severity"] = (
-                "major" if strength >= 2 / 3 else "moderate" if strength >= 1 / 3 else "minor"
+        scoring_tolerance = tolerance
+        if paired_run[step]:
+            scoring_tolerance = min(
+                tolerance, max(SPATIAL_PEER_MINIMUM, SPATIAL_PEER_RATIO * tolerance)
             )
+        severe_tolerance = _geometric_severe_tolerance(threshold_data)
+        strength = _physical_strength(
+            delta[step], scoring_tolerance, rule, severe_tolerance
+        )
+        observed_frames, observed_span = _longest_true_run(
+            valid & (np.sign(delta) == np.sign(delta[step])) & exceeds,
+            query_steps,
+        )
+        item["geometric_threshold"] = round(tolerance, 4)
+        item["threshold_margin"] = round(abs(float(delta[step])) - tolerance, 4)
+        item["threshold_source"] = (
+            threshold_data.get("source", "legacy_numeric_threshold")
+            if isinstance(threshold_data, Mapping)
+            else "legacy_numeric_threshold"
+        )
+        item["measurement_layers"] = {
+            "scale": {
+                "reference": "nearest_body_reference",
+                "unit": GENERATED_FAMILIES[measurement].unit,
+            },
+            "threshold": {"source": item["threshold_source"]},
+            "anchor": {"strategy": "nearest_body_part_class"},
+        }
+        if isinstance(threshold_data, Mapping):
+            item["threshold_signer_count"] = threshold_data.get("signer_count")
+            item["severe_threshold"] = round(severe_tolerance, 4) if severe_tolerance else None
+        item["required_consecutive_frames"] = minimum_steps
+        item["observed_consecutive_frames"] = observed_frames
+        item["required_query_span"] = round(minimum_query_span, 3)
+        item["observed_query_span"] = round(observed_span, 3)
+        group_diagnostic = vertical_group_diagnostics.get(feature)
+        if group_diagnostic is not None:
+            item["group_confirmation"] = group_diagnostic
+            if group_diagnostic["corroborating_pending_features"]:
+                item["corroborating_pending_features"] = group_diagnostic[
+                    "corroborating_pending_features"
+                ]
+        anchor_data = anchor_classes.get(feature)
+        if anchor_data is not None:
+            observed_anchor, template_anchor = anchor_data
+            item["semantic_anchor"] = {
+                "observed": str(observed_anchor[step]),
+                "template": str(template_anchor[step]),
+                "changed": bool(observed_anchor[step] != template_anchor[step]),
+            }
+        if delta[step] > 0:
+            strength = max(strength, phase_strength)
+        item["severity"] = _severity_label(strength)
+        side = feature.split("_", 1)[0]
+        if measurement.startswith("shoulder_relative_") and face_support and side in face_support:
+            # Check the signed position while independent face anchors are deviating.
+            overlap = sustained & (np.sign(delta) == np.sign(delta[step])) & face_support[side]
+            if _sustained_geometry(overlap, query_steps, minimum_steps, minimum_query_span).any():
+                item["face_anchor_supported"] = True
+        if phase_strength > 0 and delta[step] > 0 and paired_run[step]:
+            item["raised_phase_supported"] = True
+        if is_confirmed:
+            if measurement == "finger_curvature" and corroborated is not None and duration:
+                sign = np.sign(delta[step])
+                curve = np.clip((sign * delta - tolerance) / (tolerance * (rule.bad_multiplier - 1)), 0, 1)
+                finger_curves.append((feature, sign, np.where(sustained, curve, 0.0)))
             if strengths is not None:
                 strengths[item["feature"]] = strength
             confirmed.append(item)
         else:
             review.append(item)
+    if finger_curves:
+        span = max(MIN_SUSTAINED_STEPS - 1, (query_length - 1) * max(
+            HANDSHAPE_CORROBORATION_RATIO, HANDSHAPE_CORROBORATION_SECONDS / duration,
+        ))
+        corroborated.update(_corroborated_finger_strengths(finger_curves, query_steps, minimum_steps, span))
     return confirmed, review
 
 
@@ -1326,11 +1830,11 @@ def _generated_geometric_errors(
             residuals.setdefault(group, {})[feature] = float(
                 np.percentile(np.abs(delta[available]), 90)
             )
-        noise = spread.get(group, {}).get(feature)
+        threshold_data = spread.get(group, {}).get(feature)
         rule = family.threshold
-        if noise is None or rule.spread_multiplier * noise > rule.maximum_delta:
+        tolerance = _geometric_tolerance(rule, threshold_data)
+        if tolerance is None:
             continue
-        tolerance = _geometric_tolerance(rule, noise)
         exceeds = available & (np.abs(delta) > tolerance)
         if observation.aligned:
             minimum_span = MIN_SUSTAINED_STEPS - 1
@@ -1344,22 +1848,49 @@ def _generated_geometric_errors(
         if not candidates.size:
             continue
         step = int(candidates[np.argmax(np.abs(delta[candidates]))])
-        strength = float(np.clip(
-            (abs(delta[step]) - tolerance) / (tolerance * (rule.bad_multiplier - 1)), 0, 1
-        ))
+        severe_tolerance = _geometric_severe_tolerance(threshold_data)
+        threshold_source = (
+            threshold_data.get("source", "legacy_numeric_threshold")
+            if isinstance(threshold_data, Mapping)
+            else "legacy_numeric_threshold"
+        )
+        threshold_signers = (
+            threshold_data.get("signer_count")
+            if isinstance(threshold_data, Mapping)
+            else None
+        )
+        strength = _physical_strength(
+            delta[step], tolerance, rule, severe_tolerance
+        )
         item = _annotate_deviation({
             "feature": feature,
             "reference": round(float(observation.reference[step]), 4),
             "actual": round(float(observation.actual[step]), 4),
             "delta": round(float(delta[step]), 4),
             "unit": family.unit,
-            "z_score": round(float(delta[step] / max(noise, rule.minimum_delta)), 2),
+            "z_score": round(
+                float(delta[step] / max(tolerance, np.finfo(float).eps)), 2
+            ),
+            "geometric_threshold": round(tolerance, 4),
+            "threshold_margin": round(abs(float(delta[step])) - tolerance, 4),
+            "threshold_source": threshold_source,
+            "threshold_signer_count": threshold_signers,
+            "severe_threshold": (
+                round(severe_tolerance, 4) if severe_tolerance is not None else None
+            ),
         })
+        layers = measurement_layers(family)
+        item["measurement_layers"] = {
+            "scale": {
+                "reference": layers["scale"].reference,
+                "unit": layers["scale"].unit,
+            },
+            "threshold": {"source": threshold_source},
+            "anchor": {"strategy": layers["anchor"].strategy},
+        }
         if observation.aligned:
             item["time_step"] = step
-        item["severity"] = (
-            "major" if strength >= 2 / 3 else "moderate" if strength >= 1 / 3 else "minor"
-        )
+        item["severity"] = _severity_label(strength)
         if support is not None:
             time_delta = delta if observation.aligned else observation.support_delta
             if time_delta is not None:
@@ -1385,7 +1916,7 @@ def _cross_measurement(feature):
     return None
 
 
-def _cross_confirmations(candidates, support, query_steps, query_length, duration):
+def _cross_confirmations(candidates, support, query_steps, query_length, duration, *, face_support=None):
     if duration is None or duration <= 0:
         return {}
     grouped = {}
@@ -1399,13 +1930,11 @@ def _cross_confirmations(candidates, support, query_steps, query_length, duratio
                 grouped.setdefault((family, side, sign), []).append((item, strength, point, anchor))
 
     confirmed = {}
-    for (family, _, _), entries in grouped.items():
+    for (family, side, _), entries in grouped.items():
         face = family == "face_distance"
         minimum = CROSS_FACE_MIN_PAIRS if face else CROSS_THUMB_MIN_PAIRS
         minimum_delta = CROSS_FACE_MIN_DELTA if face else CROSS_THUMB_MIN_DELTA
-        rule = (
-            GENERATED_FAMILIES[family].threshold if face else THRESHOLD_CONFIG["handshape"][family]
-        )
+        rule = GENERATED_FAMILIES[family].threshold
         if len({(point, anchor) for _, _, point, anchor in entries}) < minimum:
             continue
         minimum_seconds = max(rule.minimum_seconds, CROSS_FACE_MIN_SECONDS) if face else rule.minimum_seconds
@@ -1431,9 +1960,13 @@ def _cross_confirmations(candidates, support, query_steps, query_length, duratio
                     and len({anchor for _, anchor in distinct}) >= 2
                     and (not face or len({point for point, _ in distinct}) >= 2)
                     and np.median([abs(item["delta"]) for item, _ in distinct.values()]) >= max(rule.minimum_delta, minimum_delta)
-                    and len(distinct) > len(best)
                 ):
-                    best = distinct
+                    if face and face_support is not None:
+                        shared = np.logical_and.reduce([support[item["feature"]] for item, _ in distinct.values()])
+                        face_support.setdefault(side, np.zeros_like(shared))
+                        face_support[side] |= _sustained_geometry(shared, query_steps, MIN_SUSTAINED_STEPS, query_span)
+                    if len(distinct) > len(best):
+                        best = distinct
                 # The shortest valid window has the most possible support.
                 break
 
@@ -1442,6 +1975,41 @@ def _cross_confirmations(candidates, support, query_steps, query_length, duratio
             for item, _ in best.values():
                 confirmed[item["feature"]] = group_strength
     return confirmed
+
+
+def _feedback_evidence(group, items, baseline, cross_strengths, fingers):
+    """Return features eligible for a correction, independently of display top_k."""
+    if baseline and baseline.get("bad_threshold_reliable"):
+        return {item["feature"] for item in items}
+    supported = set(cross_strengths) | set(fingers)
+    thresholds = (baseline or {}).get("feature_thresholds", {})
+    extreme = {}
+    for item in items:
+        feature = item["feature"]
+        group_confirmation = item.get("group_confirmation", {})
+        if (
+            group_confirmation.get("required_landmarks", HAND_VERTICAL_MIN_LANDMARKS)
+            <= group_confirmation.get("max_same_direction_landmarks", 0)
+            and group_confirmation.get("minimum_primary_landmarks", 1)
+            <= group_confirmation.get("max_primary_landmarks", 0)
+            and group_confirmation.get("required_consecutive_frames", MIN_SUSTAINED_STEPS)
+            <= group_confirmation.get("observed_consecutive_frames", 0)
+        ):
+            supported.add(feature)
+        if item.get("raised_phase_supported") or item.get("face_anchor_supported"):
+            supported.add(feature)
+        bound = thresholds.get(feature, {}).get("bad_abs_z")
+        if bound is None or abs(item["z_score"]) <= bound:
+            continue
+        interpretation = _error_group_for_deviation(item, group)
+        if interpretation:
+            side = feature.removeprefix("velocity_").split("_", 1)[0]
+            key = (side, *interpretation[:4])
+            extreme.setdefault(key, []).append(feature)
+    for features in extreme.values():
+        if len({_feature_evidence_key(f, group) for f in features}) >= 2:
+            supported.update(features)
+    return supported
 
 
 def _error_group_identity(interpretation, feature):
@@ -1755,14 +2323,20 @@ def _summarize_error_groups(
             confidence_basis = (
                 "tracking_and_distinct_landmark_support_discounted_for_unreliable_calibration"
             )
-        if cross_strengths and any(feature in cross_strengths for feature in features):
+        supported_strengths = [
+            cross_strengths[feature]
+            for feature in features if cross_strengths and feature in cross_strengths
+        ]
+        if supported_strengths:
             confidence = min(confidence, CROSS_ERROR_CONFIDENCE)
             calibration_reliable = False
             confidence_basis = "coincident_cross_measurement_support_pending_external_validation"
-        severity = max(
-            (item.get("severity", "minor") for item in evidence.values()),
-            key=lambda value: severity_rank.get(value, 0),
-        )
+            severity = _severity_label(max(supported_strengths))
+        else:
+            severity = max(
+                (item.get("severity", "minor") for item in evidence.values()),
+                key=lambda value: severity_rank.get(value, 0),
+            )
         summaries.append(
             {
                 "body_part": body_part,
@@ -1809,8 +2383,58 @@ def _summarize_error_groups(
     return summaries
 
 
-def _apply_confirmed_error_scores(components, errors, confirmed_evidence, cross_strengths=None):
-    cross_strengths = cross_strengths or {}
+def _feedback_message(error):
+    measurement = error["measurement_type"]
+    direction = error["direction"]
+    if error["dimension"] == "thumb_configuration":
+        return ("Thử mở ngón cái ra thêm như trong mẫu." if direction == "closer"
+                else "Thử đưa ngón cái gần các ngón còn lại hơn như trong mẫu.")
+    if measurement == "shoulder_relative_position" and direction in {"lower", "higher"}:
+        return ("Thử nâng bàn tay lên gần độ cao trong mẫu." if direction == "lower"
+                else "Thử hạ bàn tay xuống gần độ cao trong mẫu.")
+    if measurement == "hand_face_relation" and error["dimension"] == "distance":
+        return ("Thử đưa bàn tay gần mặt hơn." if direction == "farther"
+                else "Thử đưa bàn tay ra xa mặt hơn.")
+    if measurement == "handshape" and all(f.endswith("_curvature") for f in error["evidence_features"]):
+        return ("Thử duỗi các ngón tay thêm như trong mẫu." if direction == "increased"
+                else "Thử gập các ngón tay thêm như trong mẫu.")
+    return {
+        "handshape": "Đối chiếu hình bàn tay với mẫu.",
+        "orientation": "Đối chiếu hướng bàn tay với mẫu.",
+        "trajectory": "Đối chiếu đường đi của bàn tay với mẫu.",
+        "movement_velocity": "Đối chiếu tốc độ di chuyển của tay với mẫu.",
+        "movement_timing": "Đối chiếu nhịp của từng pha chuyển động với mẫu.",
+        "arm_posture": "Đối chiếu tư thế cánh tay với mẫu.",
+        "hand_to_hand_relation": "Đối chiếu vị trí hai tay với nhau trong mẫu.",
+        "hand_face_relation": "Đối chiếu vị trí bàn tay so với mặt trong mẫu.",
+        "shoulder_relative_position": "Đối chiếu vị trí bàn tay so với vai trong mẫu.",
+        "duration": "Đối chiếu thời lượng động tác với mẫu.",
+    }[measurement]
+
+
+def _learner_corrections(errors, location_evidence):
+    """Attach a coincident face-distance finding to the same hand's position correction."""
+    anchored = {item["feature"] for item in location_evidence if item.get("face_anchor_supported")}
+    corrections = list(errors)
+    for relation in errors:
+        if relation["measurement_type"] != "hand_face_relation" or relation["dimension"] != "distance":
+            continue
+        hands = {f.split("_", 1)[0] for f in relation["evidence_features"]}
+        positions = [
+            e for e in errors if e["measurement_type"] == "shoulder_relative_position"
+            and any(f in anchored and f.split("_", 1)[0] in hands for f in e["evidence_features"])
+        ]
+        if len(positions) == 1:
+            positions[0].setdefault("supporting_measurements", []).append(relation)
+            corrections.remove(relation)
+    for error in corrections:
+        error["feedback_vi"] = _feedback_message(error)
+    return corrections
+
+
+def _apply_confirmed_error_scores(
+    components, errors, confirmed_evidence, strengths_by_group, corroborated_fingers=None,
+):
     eligible = {
         (
             error["body_part"], error["dimension"], error["direction"],
@@ -1825,59 +2449,88 @@ def _apply_confirmed_error_scores(components, errors, confirmed_evidence, cross_
         component = components[group]
         if component["score"] is None:
             continue
+        strengths = strengths_by_group.get(group, {})
         impacts = {}
         for item in deviations:
             interpretation = _error_group_for_deviation(item, group)
-            if interpretation is None:
+            if interpretation is None or item["status"] != "possible_error":
                 continue
-            key = _error_group_identity(interpretation, item["feature"])
-            if key not in eligible:
-                continue
-            severity = float(np.clip(
-                (abs(item["z_score"]) - SCORE_ERROR_Z_START)
-                / (SCORE_ERROR_Z_FULL - SCORE_ERROR_Z_START), 0.0, 1.0
-            ))
-            if item["feature"] in cross_strengths:
-                severity = cross_strengths[item["feature"]]
-            # Multiple landmarks in one reported error are supporting evidence.
-            impacts[key] = max(impacts.get(key, 0.0), severity)
-        peak_severity = max(impacts.values(), default=0.0)
-        if peak_severity == 0.0:
+            feature = item["feature"]
+            confidence = eligible.get(_error_group_identity(interpretation, feature), 0.0)
+            impact = strengths.get(feature, 0.0) * confidence
+            if group == "handshape" and confidence and corroborated_fingers:
+                shared_strength = corroborated_fingers.get(feature, 0.0)
+                if shared_strength > 0:
+                    impact = max(impact, shared_strength)
+            if impact > 0:
+                measurement = interpretation[3]
+                family = _AGGREGATION_FAMILIES.get(measurement, measurement)
+                families = component.setdefault("family_confidence", {})
+                families[family] = max(families.get(family, 0.0), confidence)
+                impacts[feature] = max(impacts.get(feature, 0.0), impact)
+        if not impacts:
             continue
-        cap = 100.0 - SCORE_ERROR_COMPONENT_CAP_DROP * peak_severity
-        uncapped_penalty = SCORE_ERROR_PENALTY_SCALE * sum(
-            severity * eligible[key] for key, severity in impacts.items()
-        )
-        penalty = min(SCORE_ERROR_TOTAL_PENALTY_CAP, uncapped_penalty)
+
+        ranked_impacts = sorted(impacts.items(), key=lambda pair: pair[1], reverse=True)
+        penalties = [
+            SCORE_ERROR_COMPONENT_CAP_DROP * impact * (1.0 if rank == 0 else 0.5)
+            for rank, (_, impact) in enumerate(ranked_impacts)
+        ]
+        combined_penalty = min(100.0, sum(penalties))
+        strongest_feature = ranked_impacts[0][0]
+        cap = max(0.0, 100.0 - combined_penalty)
         fit = component.get("template_fit_score", component["score"])
-        component["score"] = round(max(0.0, min(fit, cap) - penalty), 1)
-        component["core_penalty"] = round(penalty, 2)
-        # Assign each grouped deduction once to its strongest displayed evidence.
-        displayed = {}
+        score = min(fit, cap)
+        component["score"] = round(score, 1)
+        # Preserve the report field as the observed drop due to the cap.
+        component["core_penalty"] = round(fit - score, 2)
         for item in component["deviations"]:
-            if item["status"] != "possible_error":
-                continue
-            interpretation = _error_group_for_deviation(item, group)
-            key = _error_group_identity(interpretation, item["feature"]) if interpretation is not None else None
-            if key not in impacts or impacts[key] <= 0:
-                continue
-            if key not in displayed or abs(item["z_score"]) > abs(displayed[key]["z_score"]):
-                displayed[key] = item
-        for key, item in displayed.items():
-            raw_penalty = SCORE_ERROR_PENALTY_SCALE * impacts[key] * eligible[key]
-            item["core_penalty"] = round(raw_penalty * penalty / uncapped_penalty, 2)
+            if item["feature"] == strongest_feature and item["status"] == "possible_error":
+                item["core_penalty"] = component["core_penalty"]
+                break
+    return None
+
+
+# Related measurements share one vote even when several components report them.
+_AGGREGATION_FAMILIES = {
+    "trajectory": "spatial",
+    "shoulder_relative_position": "spatial",
+    "hand_face_relation": "spatial",
+    "hand_to_hand_relation": "spatial",
+    "arm_posture": "spatial",
+    "movement_velocity": "timing",
+    "movement_timing": "timing",
+    "duration": "timing",
+}
+
+
+def _family_score_cap(components, weights):
+    confidences = {}
+    for group, weight in weights.items():
+        if weight <= 0:
+            continue
+        for family, confidence in components[group].get("family_confidence", {}).items():
+            confidences[family] = max(confidences.get(family, 0.0), confidence)
+    cap = 100.0
+    # Full-confidence families use the original 15, 15, 10 point increments.
+    # Each increment is discounted by its own family's strongest evidence.
+    for confidence, previous, following in zip(
+        sorted(confidences.values(), reverse=True),
+        CONFIRMED_COMPONENT_SCORE_CAPS,
+        CONFIRMED_COMPONENT_SCORE_CAPS[1:],
+    ):
+        cap -= confidence * (previous - following)
+    return confidences, round(cap, 2)
 
 
 def aggregate_v2_score(components, weights):
+    """Combine component scores with a confidence-weighted family cap."""
     scores = [components[group]["score"] for group in weights]
     if any(score is None for score in scores):
         return None
-    mean = float(np.average(scores, weights=list(weights.values())))
-    gated = [
-        components[group]["score"]
-        for group in weights if components[group].get("core_penalty", 0.0) > 0.0
-    ]
-    return round(min(mean, min(gated, default=100.0) + SCORE_ERROR_OVERALL_MARGIN), 1)
+    weighted_average = float(np.average(scores, weights=list(weights.values())))
+    _, cap = _family_score_cap(components, weights)
+    return round(min(weighted_average, cap), 1)
 
 
 def _top_temporal_deviations(
@@ -1985,7 +2638,9 @@ def _empty_detection(use, sequence, schema_version, top_k, reason="no_hand"):
             for group in use
         },
         "review_candidates": [],
-        "errors": [reason],
+        "errors": [] if schema_version == SCHEMA_VERSION_V2 else [reason],
+        "tracking_issue": reason,
+        "feedback_status": "insufficient_data",
         "required_components": list(use),
         "missing_required_components": missing,
         "quality": _quality_report(sequence, schema_version),
@@ -2002,11 +2657,18 @@ def _empty_detection(use, sequence, schema_version, top_k, reason="no_hand"):
                 0 if schema_version == SCHEMA_VERSION_V2 else BAD_THRESHOLD_MIN_SIGNERS
             ),
             "core_penalty_cap": (
-                SCORE_ERROR_TOTAL_PENALTY_CAP
+                SCORE_ERROR_COMPONENT_CAP_DROP
                 if schema_version == SCHEMA_VERSION_V2 else CORE_PENALTY_CAP
             ),
             "core_penalty_saturation_rate": CORE_PENALTY_SATURATION_RATE,
             "error_confidence": "heuristic_0_to_1_not_calibrated_probability",
+            "curvature_scoring": "range_normalized_distance",
+            "curvature_range": [FINGER_CURVATURE_MIN, FINGER_CURVATURE_MAX],
+            "unconfirmed_review_confidence": "low",
+            "high_outlier_rate_threshold": HIGH_OUTLIER_RATE_THRESHOLD,
+            "full_confidence_family_score_caps": list(
+                CONFIRMED_COMPONENT_SCORE_CAPS
+            ),
         },
     }
 
@@ -2039,13 +2701,17 @@ def detect_errors(
     geometric_residuals=None,
     geometric_hits=None,
     experimental_generated=False,
+    profile_caps=None,
 ):
     """Compare a sample against a DTW-aligned schema-matched label template.
 
     ``x`` may be the feature matrix or a sample mapping containing ``features``,
     ``duration_seconds``, and ``movement_features``. Pass per-component
-    ``calibration`` for the target to enable calibrated V2 scores.
+    ``calibration`` for the target to enable calibrated V2 scores. The legacy
+    ``profile_caps`` argument is accepted and cleared but no longer used.
     """
+    if profile_caps is not None:
+        profile_caps.clear()
     if not isinstance(top_k, int) or top_k < 1:
         raise ValueError("top_k must be a positive integer")
     if target not in templates["labels"].tolist():
@@ -2073,6 +2739,8 @@ def detect_errors(
         )
     if not use:
         raise ValueError("use phải chứa ít nhất một nhóm đặc trưng")
+    if calibration is None:
+        calibration = templates.get("scoring_calibration", {}).get(target)
     calibration = calibration if schema_version == SCHEMA_VERSION_V2 else None
     groups = _GROUPS[schema_version]
     groups_with_duration = _GROUPS_WITH_DURATION[schema_version]
@@ -2111,6 +2779,9 @@ def detect_errors(
     label_index = templates["labels"].tolist().index(target)
     geometric_spread = templates.get("geometric_spread", {}).get(target, {})
     reference = templates["means"][label_index]
+    if schema_version == SCHEMA_VERSION_V2:
+        sequence = bound_v2_curvature(sequence)
+        reference = bound_v2_curvature(reference)
     std = templates["stds"][label_index]
     # căn chỉnh chuỗi đầu vào bằng DTW
     alignment_scale = np.maximum(std, _STD_MINS[schema_version][None, :])
@@ -2119,6 +2790,9 @@ def detect_errors(
     trajectory_observations = None
     generated_errors = {}
     generated_support = {}
+    pending_vertical_support = {}
+    anchor_classes = {}
+    face_support = {}
     cross_strengths = {}
     if schema_version == SCHEMA_VERSION_V2:
         sample_valid = _feature_validity(
@@ -2206,22 +2880,35 @@ def detect_errors(
             for group, features in geometric_spread.items() if group in use
             for feature in features if "__" in feature
         }
-        if selected or geometric_residuals is not None:
-            observations = generated_observations(
-                (sequence, sample_valid & required),
-                (aligned, aligned_valid),
-                (reference, reference_valid),
-                (duration_seconds, float(templates["duration_means"][label_index])),
-                {metadata["feature"]: index for index, metadata in feature_metadata.items()},
-                use,
-                selected=None if geometric_residuals is not None else selected,
-            )
+        if selected or geometric_residuals is not None or "location" in use:
+            observations = list(generated_observations(
+                    (sequence, sample_valid & required),
+                    (aligned, aligned_valid),
+                    (reference, reference_valid),
+                    (duration_seconds, float(templates["duration_means"][label_index])),
+                    {metadata["feature"]: index for index, metadata in feature_metadata.items()},
+                    use,
+                    selected=None if geometric_residuals is not None else selected,
+                ))
+            geometric_observations = []
+            for observation in observations:
+                if observation.family == "anchor_class":
+                    feature = observation.feature.removesuffix(
+                        "__anchor_class__nearest"
+                    ) + "_y"
+                    anchor_classes[feature] = (
+                        observation.actual,
+                        observation.reference,
+                    )
+                else:
+                    geometric_observations.append(observation)
             generated_errors = _generated_geometric_errors(
-                observations, geometric_spread, query_steps, len(sequence),
+                geometric_observations, geometric_spread, query_steps, len(sequence),
                 duration_seconds, geometric_residuals, support=generated_support,
             )
             cross_strengths = _cross_confirmations(
-                generated_errors, generated_support, query_steps, len(sequence), duration_seconds
+                generated_errors, generated_support, query_steps, len(sequence), duration_seconds,
+                face_support=face_support,
             )
     result = {
         "components": {},
@@ -2262,6 +2949,13 @@ def detect_errors(
             "minimum_tracking_coverage": MIN_COVERAGE,
             "minimum_independent_signers_for_error": BAD_THRESHOLD_MIN_SIGNERS,
             "error_confidence": "heuristic_0_to_1_not_calibrated_probability",
+            "curvature_scoring": "range_normalized_distance",
+            "curvature_range": [FINGER_CURVATURE_MIN, FINGER_CURVATURE_MAX],
+            "unconfirmed_review_confidence": "low",
+            "high_outlier_rate_threshold": HIGH_OUTLIER_RATE_THRESHOLD,
+            "full_confidence_family_score_caps": list(
+                CONFIRMED_COMPONENT_SCORE_CAPS
+            ),
         },
     }
 
@@ -2279,6 +2973,18 @@ def detect_errors(
                     corroborated.setdefault(group, []).append((item, strength))
                 else:
                     review.append((item, strength))
+                    member = _hand_vertical_member_from_anchor_feature(
+                        item["feature"]
+                    )
+                    support_mask = generated_support.get(item["feature"])
+                    if member is not None and support_mask is not None:
+                        pending_vertical_support.setdefault(member, []).append(
+                            (
+                                item["feature"],
+                                support_mask,
+                                int(np.sign(item["delta"])),
+                            )
+                        )
             candidates = review
             ranked = sorted(candidates, key=lambda pair: pair[1], reverse=True)
             result["review_candidates"].extend(
@@ -2294,8 +3000,8 @@ def detect_errors(
 
     # đánh giá từng nhóm đặc trưng và tính điểm tổng thể
     if calibration:
-        result["deviation_policy"]["selection"] = "signer_loo_percentile"
-        result["deviation_policy"]["review_threshold"] = "per_feature_loo_p90"
+        result["deviation_policy"]["selection"] = "clip_loo_percentile"
+        result["deviation_policy"]["review_threshold"] = "per_feature_clip_loo_p90"
         if schema_version != SCHEMA_VERSION_V2:
             result["deviation_policy"]["error_threshold"] = "per_feature_loo_p99_5"
         result["deviation_policy"]["unreliable_score_fallback"] = (
@@ -2313,12 +3019,16 @@ def detect_errors(
 
     if schema_version == SCHEMA_VERSION_V2:
         result["deviation_policy"].update(
-            error_threshold="geometric_by_measurement_type",
+            error_threshold="sustained_geometry_with_corroboration_or_reliable_calibration",
+            review_affects_component_score=False,
+            feedback_requires="reliable_calibration_or_corroborated_geometry",
             minimum_independent_features=1,
             minimum_independent_signers_for_error=0,
         )
 
     confirmed_evidence = {}
+    physical_strengths = {}
+    corroborated_fingers = {}
     for group in use:
         if group == "duration":
             if duration_seconds is None:
@@ -2369,12 +3079,23 @@ def detect_errors(
                         "reason": "duration_deviation_without_independent_temporal_evidence",
                     }
                 )
+            score, review_metadata, high_outlier_rate = _assess_component_review(
+                group,
+                score,
+                deviation,
+                [],
+                set(),
+                metrics,
+            )
+            if high_outlier_rate and status == "ok":
+                status = "different_but_acceptable"
             result["components"][group] = {
                 "score": round(float(score), 1),
                 "deviations": deviation,
                 "status": status,
                 "status_label": _status_label(status),
             }
+            result["components"][group].update(review_metadata)
             if baseline:
                 result["components"][group]["legacy_score"] = round(legacy_score, 1)
                 result["components"][group]["template_fit_score"] = round(score, 1)
@@ -2387,7 +3108,7 @@ def detect_errors(
                     else "unreliable_p90_capped"
                 )
                 result["components"][group]["calibration_signer_count"] = int(
-                    baseline.get("sample_count", 0)
+                    baseline.get("signer_count", 0)
                 )
             if include_metrics:
                 if include_feature_statistics:
@@ -2487,12 +3208,21 @@ def detect_errors(
                     **feature_metadata[index],
                     "unit": "normalized_displacement_from_start",
                 }
+        scoring_group_z = _scoring_metric_deviations(
+            group_z,
+            group_actual,
+            group_reference,
+            indices,
+            schema_version,
+        )
         scored_z = group_z[np.isfinite(group_z)]
         global_z = np.empty(0)
         baseline = calibration.get(group) if calibration else None
         report_limit = len(indices) if baseline else top_k
         report_z = group_z
         feature_thresholds = baseline.get("feature_thresholds", {}) if baseline else {}
+        contributions = {}
+        core_rates = {}
         if schema_version == SCHEMA_VERSION_V2 and (baseline or include_metrics):
             other_hand_present = result["quality"]["coverage"].get("other_hand_present", 0) > 0
             roles = _feature_roles(indices, feature_metadata, other_hand_present)
@@ -2571,11 +3301,40 @@ def detect_errors(
                 inclusive=bool(baseline),
                 feature_thresholds=feature_thresholds,
             )
+
         legacy_score = _score(scored_z)
         group_score = legacy_score
         metrics = None
         if schema_version == SCHEMA_VERSION_V2 and (include_metrics or baseline):
-            metrics = _weighted_scoring_metrics(group_z, feature_weights, global_z)
+            metrics = _weighted_scoring_metrics(
+                scoring_group_z,
+                feature_weights,
+                global_z,
+                outlier_z=group_z,
+            )
+            metrics["score_metric"] = (
+                "range_normalized_curvature_and_z_other_features"
+                if any(int(index) in _CURVATURE_FEATURES_V2 for index in indices)
+                else "z"
+            )
+            if group == "handshape":
+                index_curvature_column = next(
+                    (
+                        column
+                        for column, index in enumerate(indices)
+                        if feature_metadata[index]["feature"]
+                        == "dominant_index_curvature"
+                    ),
+                    None,
+                )
+                if index_curvature_column is not None:
+                    diagnostic = _index_curvature_diagnostic(
+                        group_z[:, index_curvature_column],
+                        group_actual[:, index_curvature_column],
+                        group_reference[:, index_curvature_column],
+                    )
+                    if diagnostic is not None:
+                        metrics["index_curvature_diagnostic"] = diagnostic
         elif include_metrics:
             metrics = _scoring_metrics(scored_z, group_z)
         if include_feature_statistics and metrics is not None:
@@ -2623,10 +3382,12 @@ def detect_errors(
                     item["sustained_error_rate"] = round(core_rates[index], 4)
                 if index in legacy_core_penalties:
                     item["core_penalty"] = round(legacy_core_penalties[index], 2)
+            statistical_deviations = list(deviations)
             deviations.sort(key=lambda item: item["contribution"], reverse=True)
             deviations = deviations[:top_k]
         else:
             template_fit_score = None
+            statistical_deviations = list(deviations)
 
         confirmed_features = set()
         geometric_review = []
@@ -2650,6 +3411,11 @@ def detect_errors(
                 quality=result["quality"],
                 residuals=group_residuals,
                 strengths=geometric_strengths,
+                corroborated=corroborated_fingers,
+                face_support=face_support,
+                reference_valid=reference_valid[:, indices],
+                anchor_classes=anchor_classes,
+                pending_vertical_support=pending_vertical_support,
             )
             promoted_bases = {
                 item["feature"].split("__")[0]
@@ -2662,9 +3428,18 @@ def detect_errors(
                 ]
             for item, strength in generated_errors.get(group, ()):
                 geometric_errors.append(item)
-                geometric_strengths[item["feature"]] = strength
+                geometric_strengths[item["feature"]] = cross_strengths.get(item["feature"], strength)
+            physical_strengths[group] = geometric_strengths
             if geometric_hits is not None:
                 geometric_hits[group] = geometric_strengths
+            supported = _feedback_evidence(
+                group, geometric_errors, baseline, cross_strengths, corroborated_fingers
+            )
+            geometric_review.extend(
+                {**item, "reason": "geometric_candidate_pending_corroboration"}
+                for item in geometric_errors if item["feature"] not in supported
+            )
+            geometric_errors = [item for item in geometric_errors if item["feature"] in supported]
             confirmed_features = {item["feature"] for item in geometric_errors}
             if geometric_errors:
                 # Prioritize the strongest geometric hits in the existing JSON
@@ -2676,7 +3451,7 @@ def detect_errors(
                         if field in previous:
                             item[field] = previous[field]
                 geometric_errors.sort(
-                    key=lambda item: (abs(item["z_score"]), geometric_strengths[item["feature"]]),
+                    key=lambda item: geometric_strengths[item["feature"]],
                     reverse=True,
                 )
                 confirmed_evidence[group] = geometric_errors
@@ -2700,6 +3475,23 @@ def detect_errors(
             )
             else "ok"
         )
+        review_metadata = {}
+        high_outlier_rate = False
+        if schema_version == SCHEMA_VERSION_V2:
+            confirmed_error_features = {
+                item["feature"]
+                for item in confirmed_evidence.get(group, ())
+            }
+            group_score, review_metadata, high_outlier_rate = _assess_component_review(
+                group,
+                group_score,
+                statistical_deviations,
+                geometric_review,
+                confirmed_error_features,
+                metrics,
+            )
+            if high_outlier_rate and status == "ok":
+                status = "different_but_acceptable"
         for item in deviations:
             item_status = (
                 "possible_error"
@@ -2726,6 +3518,7 @@ def detect_errors(
             "status": status,
             "status_label": _status_label(status),
         }
+        result["components"][group].update(review_metadata)
         if confirmed_features:
             result["components"][group]["confirmed_features"] = sorted(
                 confirmed_features
@@ -2738,7 +3531,7 @@ def detect_errors(
             {
                 **item,
                 "component": group,
-                "reason": "geometric_threshold_exceeded_without_sufficient_support",
+                "reason": item.get("reason", "geometric_threshold_exceeded_without_sufficient_support"),
                 "status": "needs_review",
             }
             for item in geometric_review
@@ -2756,7 +3549,7 @@ def detect_errors(
                     if baseline.get("bad_threshold_reliable", False)
                     else "unreliable_p90_capped"
                 ),
-                "calibration_signer_count": int(baseline.get("sample_count", 0)),
+                "calibration_signer_count": int(baseline.get("signer_count", 0)),
             })
         if include_metrics and metrics is not None:
             result["components"][group]["scoring_metrics"] = metrics
@@ -2770,7 +3563,7 @@ def detect_errors(
             independent = [
                 (deviation, strength)
                 for deviation, strength in generated_errors.get(group, ())
-                if "time_step" not in deviation
+                if "time_step" not in deviation and deviation["feature"] in cross_strengths
             ]
             independent.sort(key=lambda pair: pair[1], reverse=True)
             if geometric_hits is not None and independent:
@@ -2794,6 +3587,14 @@ def detect_errors(
         result["score"] = None
         result["status"] = "insufficient_data"
         result["status_label"] = _status_label("insufficient_data")
+    fit_confidences = {
+        component.get("fit_confidence")
+        for component in result["components"].values()
+    }
+    if "low" in fit_confidences:
+        result["fit_confidence"] = "low"
+    elif "medium" in fit_confidences:
+        result["fit_confidence"] = "medium"
     candidate_map = {}
     for candidate in result["review_candidates"]:
         key = (
@@ -2825,15 +3626,26 @@ def detect_errors(
         result["template_fit_score"] = round(float(np.average(fit, weights=weights)), 1)
     if schema_version == SCHEMA_VERSION_V2:
         _apply_confirmed_error_scores(
-            result["components"], result["errors"], confirmed_evidence, cross_strengths
+            result["components"], result["errors"], confirmed_evidence, physical_strengths,
+            corroborated_fingers,
+        )
+        result["errors"] = _learner_corrections(result["errors"], confirmed_evidence.get("location", []))
+        result["feedback_status"] = (
+            "correction_available" if result["errors"] else
+            "insufficient_data" if missing else "no_actionable_error"
         )
     if missing:
         return result
 
     if schema_version == SCHEMA_VERSION_V2:
-        result["score"] = aggregate_v2_score(
-            result["components"], dict(zip(use, weights))
+        profile_weights = dict(zip(use, weights))
+        families, cap = _family_score_cap(result["components"], profile_weights)
+        result["score"] = aggregate_v2_score(result["components"], profile_weights)
+        result["aggregation_family_confidence"] = families
+        result["confirmed_component_count"] = sum(
+            bool(result["components"][group].get("confirmed_features")) for group in use
         )
+        result["confirmed_component_score_cap"] = cap
     else:
         scores = [result["components"][group]["score"] for group in use]
         result["score"] = round(float(np.average(scores, weights=weights)), 1)

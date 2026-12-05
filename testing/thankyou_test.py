@@ -40,7 +40,7 @@ DEFAULT_TOP_K = 5
 # Keep the clips used for evaluation out of this list.
 BAD_CALIBRATION_CLIPS = []
 TARGET_FRAMES = 32
-TEMPLATE_METHOD = "popsign_all_clips_v4_hand_fallback"
+TEMPLATE_METHOD = "popsign_all_clips_v5_pooled_curvature"
 TEMPLATE_AGGREGATION_METHOD = "signer_balanced_dtw_palm_canonical_v2"
 DEFAULT_IMAGE_MIRRORED = False
 POPSIGN_PREPROCESS_OPTIONS = {
