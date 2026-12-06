@@ -477,6 +477,9 @@ def movement_hint(error_info, target):
 
 def build_hint_details(component, error_info=None, target=None):
     """Trả về (hint, source, fingers). fingers: các ngón được nhắc (chỉ với H)."""
+    if (error_info or {}).get("word_hint"):
+        # Từ (ký hiệu động): gợi ý đã chọn sẵn trong feedback/word_feedback.py.
+        return error_info["word_hint"], error_info.get("word_hint_source", "generic"), set()
     deviations = (error_info or {}).get("deviations") or []
     if component == "H":
         # Cặp 1 đặc trưng phân biệt: câu cố định ổn định hơn gom theo ngón.
