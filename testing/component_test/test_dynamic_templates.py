@@ -43,7 +43,11 @@ from errors.feature_sample import (
 )
 from ai.gesturesign_features import landmarks as lm
 from errors.measurement_families import Observation, _wrist_statistics
-from errors.threshold_config import GENERATED_FAMILIES, SCORING_CACHE_VERSION
+from errors.threshold_config import (
+    GENERATED_FAMILIES,
+    GEOMETRIC_THRESHOLD_PERCENTILES,
+    SCORING_CACHE_VERSION,
+)
 from features.feature_extraction import V2_CURVATURE_COLUMNS
 
 
@@ -440,8 +444,12 @@ class DynamicTemplateTests(unittest.TestCase):
         metadata = [{"feature": feature, "unit": "normalized"} for feature in features]
         reference = np.zeros((8, 2))
         rule = GENERATED_FAMILIES["face_relative_y"].threshold
-        self.assertEqual(_geometric_tolerance(rule, 0.001), 0.05)
-        self.assertEqual(_geometric_tolerance(rule, 0.24), 0.11)
+        # Thresholds come from signer residuals; the rule no longer clips them.
+        calibrated = {"threshold": 0.11, "severe_threshold": 0.22}
+        self.assertEqual(_geometric_tolerance(rule, calibrated), 0.11)
+        self.assertEqual(_geometric_tolerance(rule, 0.24), 0.24)
+        self.assertIsNone(_geometric_tolerance(rule, None))
+        self.assertIsNone(_geometric_tolerance(rule, {"threshold": 0.0}))
 
         observed = []
         for delta in (0.10, 0.12, 0.16, 0.20, 0.23):
@@ -453,7 +461,7 @@ class DynamicTemplateTests(unittest.TestCase):
                 actual / 0.24,
                 actual,
                 reference,
-                dict.fromkeys(features, 0.24),
+                dict.fromkeys(features, calibrated),
                 [0, 1],
                 None,
                 metadata,
@@ -483,7 +491,15 @@ class DynamicTemplateTests(unittest.TestCase):
             for index, clips in enumerate(([0.02], [0.03], [0.04], [0.05], [20.0] * 15, [0.06]))
         }
         spread = _loo_geometric_spread(residuals, exclude_signer="1")
-        self.assertEqual(spread["location"]["dominant_wrist_y"], 0.05)
+        # One median per signer: the signer with 15 clips still counts once.
+        signer_medians = [0.02, 0.04, 0.05, 20.0, 0.06]
+        threshold, severe = np.percentile(signer_medians, GEOMETRIC_THRESHOLD_PERCENTILES)
+        item = spread["location"]["dominant_wrist_y"]
+        self.assertEqual(item["signer_count"], 5)
+        self.assertAlmostEqual(item["threshold"], threshold)
+        self.assertAlmostEqual(item["severe_threshold"], severe)
+        self.assertEqual(item["source"], "signer_loo_positive_residual_percentiles")
+        # Fewer than GEOMETRIC_THRESHOLD_MIN_SIGNERS signers gives no threshold.
         self.assertEqual(_loo_geometric_spread(dict(list(residuals.items())[:4])), {"location": {}})
 
     def test_cross_measurements_require_distinct_pairs_and_shared_source_time(self):
@@ -548,7 +564,12 @@ class DynamicTemplateTests(unittest.TestCase):
         name = "dominant_index_tip_nose__face_offset__y"
         observation = Observation("face_offset", name, np.ones(12) * -0.25, np.zeros(12), True)
         residuals = {}
-        for feature_spread, expected in (({}, False), ({name: 0.10}, False), ({name: 0.02}, True)):
+        # No calibrated threshold, or one above the offset, gives no error.
+        for feature_spread, expected in (
+            ({}, False),
+            ({name: {"threshold": 0.30, "severe_threshold": 0.50}}, False),
+            ({name: {"threshold": 0.02, "severe_threshold": 0.10}}, True),
+        ):
             errors = _generated_geometric_errors(
                 [observation], {"location": feature_spread}, np.arange(12), 12, 1.0, residuals
             )
@@ -565,11 +586,15 @@ class DynamicTemplateTests(unittest.TestCase):
         self.assertEqual(_wrist_statistics("phase_order", wrist[::-1], 1.0)["x"], -1.0)
 
     def test_geometry_accepts_sustained_paired_height_and_independent_fingertip_path(self):
+        # (component, axis, offsets, direction of last error, features with an error)
         samples = (
-            ("location", "y", (0.16, 0.17), "lower", 2),
-            ("location", "y", (0.16, -0.17), None, 0),
-            ("trajectory", "x", (0.10, 0.68), "higher", 1),
-            ("trajectory", "x", (-0.60, 0.68), None, 0),
+            ("location", "y", (0.16, 0.17), "lower", {"wrist", "middle_tip"}),
+            ("location", "y", (0.16, -0.17), None, set()),
+            # The fingertip alone follows the wrong path.
+            ("trajectory", "x", (0.10, 0.68), "higher", {"middle_tip"}),
+            # The wrist itself is far off; a fingertip moving the opposite way
+            # is not an independent fingertip path.
+            ("trajectory", "x", (-0.60, 0.68), "lower", {"wrist"}),
         )
         for component, axis, offsets, direction, expected in samples:
             with self.subTest(component=component, offsets=offsets):
@@ -580,14 +605,21 @@ class DynamicTemplateTests(unittest.TestCase):
                 reference = np.zeros((16, 2))
                 actual = reference.copy()
                 actual[5:11] = offsets
-                for steps, count in ((np.arange(16), expected), (np.zeros(16), 0)):
+                thresholds = {
+                    item["feature"]: {"threshold": 0.15, "severe_threshold": 0.30}
+                    for item in metadata
+                }
+                for steps, points in ((np.arange(16), expected), (np.zeros(16), set())):
                     errors, _ = _geometric_deviations(
-                        component, actual / 0.15, actual, reference, {},
+                        component, actual / 0.15, actual, reference, thresholds,
                         [0, 1], None, metadata, query_steps=steps, query_length=16,
                         duration=0.75, quality={"coverage": {"dominant_hand_present": 1.0}},
                     )
-                    self.assertEqual(len(errors), count)
-                    if count:
+                    self.assertEqual(
+                        {e["feature"] for e in errors},
+                        {f"dominant_{point}_{axis}" for point in points},
+                    )
+                    if points:
                         self.assertEqual(errors[-1]["direction"], direction)
 
     def test_confirmed_gate_uses_physical_strength_and_preserves_review(self):

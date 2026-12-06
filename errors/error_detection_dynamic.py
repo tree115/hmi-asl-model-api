@@ -1947,7 +1947,9 @@ def _geometric_deviations(
         motion_peers = {}
         paired_run = tip_run = np.zeros_like(exceeds)
         if measurement == "shoulder_relative_y":
-            supported = vertical_group_runs.get(feature, np.zeros_like(exceeds))
+            # Group support is found before the natural-return exemption above;
+            # keep only frames where this feature itself still exceeds.
+            supported = vertical_group_runs.get(feature, np.zeros_like(exceeds)) & exceeds
         elif component in {"movement", "trajectory"}:
             motion_peers = _motion_peer_runs(
                 feature, columns, deltas, z, spread_by_feature, rule, tolerance,

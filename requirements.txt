@@ -8,3 +8,5 @@ httpx==0.28.1
 # mediapipe 0.11+ removed mp.solutions, which features/ still uses.
 mediapipe==0.10.21
 scipy==1.15.3
+# dataset/download_dataset.py streams PopSign archives.
+requests==2.34.2
