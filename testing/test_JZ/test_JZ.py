@@ -8,15 +8,17 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from errors.error_detectionjz import (
     SCHEMA_VERSION,
+    _sequence_score,
     detect_jz_errors,
     load_jz_templates,
 )
 from errors.jz_sample import (
+    _reference_landmarks,
     _read_video,
     build_reference_template_from_directory,
     build_template_archive,
@@ -29,15 +31,9 @@ from features.feature_extractionjz import (
 
 VIDEO_EXTENSIONS = {".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg"}
 LABEL_PATTERN = re.compile(r"(?<![A-Za-z])([JZ])(?![A-Za-z])", re.IGNORECASE)
-DEFAULT_DATASET = ROOT / "dataset" / "J"
-# DEFAULT_INPUT = DEFAULT_DATASET / "1.avi"
-DEFAULT_INPUT = ROOT / "testing" / "Tuyen4_self_camera.json"
-# DEFAULT_INPUT = ROOT / "integration" / "jz_example_request.json"
-
-DEFAULT_OUTPUT = Path(__file__).resolve().parent / "test_JZ_output_46.json"
-DEFAULT_TEMPLATE_DIR = ROOT / "testing" / "jz_templates"
-DEFAULT_J_TEMPLATE = ROOT / "testing" / "J_mixed_template.npz"
-# DEFAULT_J_TEMPLATE = ROOT / "testing" / "SignAlpha_J_frames.npz"
+DEFAULT_DATASET = ROOT / "dataset" / "raw" / "video"
+OUTPUT_DIR = Path(__file__).resolve().parent / "test_JZ_output"
+DEFAULT_TEMPLATE_DIR = ROOT / "dataset" / "jz_templates"
 
 
 def _label_from_path(video_path, dataset_dir=None):
@@ -54,8 +50,9 @@ def _label_from_path(video_path, dataset_dir=None):
     else:
         folders = tuple(parent.name for parent in video_path.parents)
     for folder in reversed(folders):
-        if folder.upper() in {"J", "Z"}:
-            return folder.upper()
+        label = folder.upper().removesuffix("_TEST")
+        if label in {"J", "Z"}:
+            return label
     match = LABEL_PATTERN.search(video_path.stem)
     return match.group(1).upper() if match else None
 
@@ -178,8 +175,6 @@ def _cache_path():
 
 
 def _default_template_path(label, *, build=False):
-    if label == "J" and not build:
-        return DEFAULT_J_TEMPLATE
     shared = _cache_path()
     if build or shared.is_file():
         return shared
@@ -250,6 +245,8 @@ def _prepare_template(
         if reference_only:
             if reference_directory is None:
                 raise ValueError("--reference-only requires a reference directory")
+            if reference_directory == DEFAULT_DATASET:
+                reference_directory = reference_directory / label
             templates, _ = build_reference_template_from_directory(
                 reference_directory,
                 path,
@@ -309,6 +306,49 @@ def _feature_summary(features):
     }
 
 
+def _hand_review(input_path, reference_video, issue, payload, points, ref, stats, output_path):
+    """Overlay both clips at the template step flagged for this component."""
+    import cv2
+
+    group = issue["cause_group"]
+    sequence = ref["handshape"] if group == "handshape" else ref["orientation_image_sequence"]
+    _, _, matches = _sequence_score(sequence, stats[f"{group}_mean"], stats[f"{group}_std"])
+    steps = matches[issue["template_step"]]
+    ref_index = int(ref["source_frames"][steps[len(steps) // 2]])
+    index = issue["input_frames"][0]
+    panels = []
+    for path, frame_index, hand in (
+        (input_path, index, payload["frames"][index]["landmarks"]),
+        (reference_video, ref_index, points[ref_index]),
+    ):
+        capture = cv2.VideoCapture(str(path))
+        try:
+            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+            ok, image = capture.read()
+        finally:
+            capture.release()
+        if not ok or hand is None:
+            raise ValueError(f"Missing frame or landmarks: {path.name}, frame {frame_index}")
+        h, w = image.shape[:2]
+        xy = np.asarray(hand, dtype=float)[:, :2] * [w, h]
+        if not np.isfinite(xy).all():
+            raise ValueError(f"Incomplete hand landmarks: {path.name}, frame {frame_index}")
+        for number, pt in enumerate(xy.round().astype(int)):
+            pos = tuple(map(int, pt))
+            cv2.circle(image, pos, 3, (0, 220, 255), -1)
+            cv2.putText(image, str(number), pos, cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 255, 0), 1)
+        panel = cv2.resize(image, (max(1, round(w * 360 / h)), 360))
+        cv2.putText(panel, f"{path.name} #{frame_index}", (8, 22),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
+        panels.append(panel)
+    preview = output_path.with_suffix(".hand_review.jpg" if group == "handshape" else ".orientation_review.jpg")
+    if not cv2.imwrite(str(preview), np.hstack(panels)):
+        raise OSError(f"Could not write {preview}")
+    return {"issue": issue["id"], "code": issue["code"], "template_step": issue["template_step"],
+            "input_frame": index, "reference_frame": ref_index,
+            "reference_video": str(reference_video), "image": str(preview)}
+
+
 def _evaluate_input(
     input_path,
     dataset_dir,
@@ -324,6 +364,7 @@ def _evaluate_input(
     image_directory=None,
     image_fps=None,
     image_mirrored=None,
+    review_reference=None,
 ):
     suffix = input_path.suffix.lower()
     payload = None
@@ -403,6 +444,7 @@ def _evaluate_input(
             "status": "unavailable",
             "reason": "tracking_error",
             "detail": str(exc),
+            "error": {"status": "unavailable", "passed": None, "reason": "tracking_error"},
         }
     else:
         summary = _feature_summary(features)
@@ -421,6 +463,28 @@ def _evaluate_input(
     }
     if landmark_json is not None:
         report["landmark_json"] = str(landmark_json)
+    if review_reference is not None:
+        ref = None
+        for group, key in (("handshape", "hand_review"), ("orientation", "orientation_review")):
+            issue = next((i for i in detection.get("issues", []) if i["cause_group"] == group), None)
+            if issue is None or input_type != "video":
+                report[key] = {"status": "unavailable", "reason": f"requires_video_and_{group}_issue"}
+                continue
+            if group == "orientation" and detection["measurements"]["orientation_reference"] == "shoulders":
+                report[key] = {"status": "unavailable", "reason": "reference_video_has_no_shoulder_landmarks"}
+                continue
+            try:
+                if ref is None:
+                    points, timestamps, options = _reference_landmarks(review_reference, label)
+                    ref = extract_jz_features(
+                        points, timestamps, label=label, target_frames=templates["target_frames"],
+                        **features["preprocessing"], **options,
+                    )
+                report[key] = _hand_review(
+                    input_path, review_reference, issue, payload, points, ref, templates["labels"][label], output_path
+                )
+            except (ValueError, OSError) as exc:
+                report[key] = {"status": "unavailable", "reason": str(exc)}
     _write_report(output_path, report)
     return report
 
@@ -440,7 +504,7 @@ def main(argv=None):
     parser.add_argument(
         "--input",
         type=Path,
-        help=f"Input landmark JSON or video (defaults to {DEFAULT_INPUT.relative_to(ROOT)}).",
+        help="Input landmark JSON or video (default: first sorted video in the label's test folder).",
     )
     parser.add_argument(
         "--dataset",
@@ -456,13 +520,12 @@ def main(argv=None):
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
         help="JSON report destination. Video landmarks are saved beside it as *.landmarks.json.",
     )
     parser.add_argument(
         "--template",
         type=Path,
-        help=f"Template archive (J default {DEFAULT_J_TEMPLATE.relative_to(ROOT)}).",
+        help=f"Template archive (defaults under {DEFAULT_TEMPLATE_DIR.relative_to(ROOT)}).",
     )
     parser.add_argument(
         "--manifest",
@@ -518,14 +581,22 @@ def main(argv=None):
         type=int,
         help=f"Number of frames for a new template (default {DEFAULT_TARGET_FRAMES}).",
     )
+    parser.add_argument("--review-reference", type=Path,
+                        help="Same-sign reference video with matching hand and mirror convention for handshape and orientation reviews.")
     args = parser.parse_args(argv)
 
     input_path = args.input.resolve() if args.input else None
     dataset_dir = args.dataset.resolve()
-    output_path = args.output.resolve()
+    output_path = (
+        args.output.resolve() if args.output else OUTPUT_DIR / "template_report.json"
+    )
     template_path = args.template.resolve() if args.template else None
     label = args.label.upper() if args.label else None
     manifest = args.manifest.resolve() if args.manifest else None
+    # Without a manifest or an explicit archive, build/reuse a reference for
+    # this label from raw/video/<label>, independently of older shared archives.
+    if manifest is None and template_path is None:
+        args.reference_only = True
     if args.image_directory is not None and not args.reference_only:
         parser.error("--image-directory requires --reference-only")
     if (args.image_directory is None) != (args.image_fps is None):
@@ -570,9 +641,26 @@ def main(argv=None):
             print(f"JSON report: {output_path}")
             return 0
 
-        input_path = input_path or DEFAULT_INPUT
+        if input_path is None:
+            label = label or "J"
+            test_dir = DEFAULT_DATASET / "test" / f"{label}_test"
+            if not test_dir.is_dir():
+                test_dir = DEFAULT_DATASET.parent / "test" / f"{label}_test"
+            inputs = sorted(
+                p
+                for p in test_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in VIDEO_EXTENSIONS
+            )
+            if not inputs:
+                parser.error(f"No test videos found in {test_dir}")
+            input_path = inputs[0]
         if not input_path.is_file():
             parser.error(f"Input file does not exist: {input_path}")
+        if args.output is None:
+            prefix = label or _label_from_path(input_path, dataset_dir)
+            name = f"{prefix}_{input_path.stem}" if prefix else input_path.stem
+            output_path = OUTPUT_DIR / f"{name}.error_detection.json"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
         report = _evaluate_input(
             input_path,
             dataset_dir,
@@ -587,6 +675,7 @@ def main(argv=None):
             image_directory=args.image_directory,
             image_fps=args.image_fps,
             image_mirrored=args.image_mirrored,
+            review_reference=args.review_reference,
         )
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
@@ -595,4 +684,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("Interrupted. Completed J/Z landmark caches can be reused on the next run.", file=sys.stderr)
+        raise SystemExit(130) from None

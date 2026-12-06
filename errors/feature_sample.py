@@ -29,6 +29,7 @@ from errors.error_detection_dynamic import (
     _movement_validity,
     _sequence_movement,
     _validate_template_arrays,
+    _wrist_phase_vectors,
     detect_errors,
     _measurement_threshold_key,
 )
@@ -371,6 +372,7 @@ def _prepare_samples(samples, target_frames, schema_version):
             resampled = _resample_features(np.where(valid, features, np.nan), target_frames)
             quality = {
                 "valid": _resample_validity(valid, target_frames),
+                "wrist_phases": _wrist_phase_vectors(features, valid, duration),
                 "source": source,
                 "complete_movement": len(valid) > 1 and _movement_validity(valid).all(),
             }
@@ -443,6 +445,35 @@ def _align_label_samples(samples, std_min):
     return np.stack(aligned), None
 
 
+def _fit_wrist_phases(samples, signer_groups):
+    """Learn travel and velocity on the input time axis, before DTW alignment."""
+    vectors = np.stack([sample["wrist_phases"] for sample in samples])
+    reference = np.zeros((*vectors.shape[1:3], 4))
+    for group, phase in np.ndindex(vectors.shape[1:3]):
+        clips_by_signer = []
+        for indices in signer_groups.values():
+            if not samples[indices[0]]["signer_id"].strip():
+                continue
+            clips = vectors[indices, group, phase]
+            clips = clips[np.isfinite(clips).all(axis=1)]
+            if len(clips):
+                clips_by_signer.append(clips)
+        if len(clips_by_signer) < GEOMETRIC_THRESHOLD_MIN_SIGNERS:
+            continue
+        centers = np.stack([np.median(clips, axis=0) for clips in clips_by_signer])
+        center = np.median(centers, axis=0)
+        # Each signer's clips are evaluated against the other signers.
+        # Repeated recordings from one person do not dominate the envelope.
+        residuals = []
+        for i, clips in enumerate(clips_by_signer):
+            held_out_center = np.median(np.delete(centers, i, axis=0), axis=0)
+            distances = np.linalg.norm(clips - held_out_center, axis=1)
+            residuals.append(np.percentile(distances, GEOMETRIC_THRESHOLD_PERCENTILES[0]))
+        radius = np.percentile(residuals, GEOMETRIC_THRESHOLD_PERCENTILES[0])
+        reference[group, phase] = (*center, radius, len(clips_by_signer))
+    return reference
+
+
 def _pooled_curvature_std_floor(aligned_by_label):
     values_by_feature = {
         int(index): [] for index in fe.V2_CURVATURE_COLUMNS
@@ -512,6 +543,7 @@ def build_dynamic_templates(
     signer_counts = []
     sample_counts = []
     valid_counts = []
+    wrist_phase_references = []
     required_features = []
     movement_valid_counts = []
     handedness_counts = []
@@ -537,6 +569,7 @@ def build_dynamic_templates(
         )
         if valid is not None:
             valid_counts.append(counts)
+            wrist_phase_references.append(_fit_wrist_phases(label_samples, signer_groups))
             coverage = np.stack(
                 [_column_coverage(sample["source"]) for sample in label_samples]
             )
@@ -598,6 +631,7 @@ def build_dynamic_templates(
     templates["handedness_classes"] = np.asarray(HANDEDNESS_CLASSES)
     templates["handedness_counts"] = np.stack(handedness_counts)
     if schema_version == SCHEMA_VERSION_V2:
+        templates["wrist_phase_reference"] = np.stack(wrist_phase_references)
         templates["valid_counts"] = np.stack(valid_counts)
         templates["required_features"] = np.stack(required_features)
         templates["movement_valid_counts"] = np.stack(movement_valid_counts)
@@ -672,6 +706,7 @@ def fit_scoring_calibration(
             continue
 
         records_by_group = defaultdict(list)
+        motion_agreement_by_signer = defaultdict(lambda: defaultdict(list))
         component_peaks_by_clip = defaultdict(dict)
         feature_peaks_by_clip = defaultdict(lambda: defaultdict(dict))
         feature_signers = defaultdict(lambda: defaultdict(set))
@@ -714,6 +749,8 @@ def fit_scoring_calibration(
                 if metrics is None:
                     continue
                 signer_metrics[group].append(metrics)
+                if "motion_agreement_score" in metrics:
+                    motion_agreement_by_signer[group][held_out_signer].append(metrics["motion_agreement_score"])
                 for feature, peak in metrics.get("feature_peak_abs_z", {}).items():
                     signer_feature_peaks[group][feature].append(float(peak))
 
@@ -858,6 +895,11 @@ def fit_scoring_calibration(
                 "feature_peak_abs_z_by_clip": feature_clip_distributions,
                 "feature_thresholds": feature_thresholds,
             }
+            agreement = motion_agreement_by_signer[group]
+            if signer_metadata_complete and len(agreement) >= GEOMETRIC_THRESHOLD_MIN_SIGNERS:
+                # Calibrate review on held-out positive clips, giving each signer equal weight.
+                signer_scores = [np.median(scores) for scores in agreement.values()]
+                baselines[group]["motion_agreement_p10"] = float(np.percentile(signer_scores, 10))
         calibration[label] = baselines
     return calibration
 
@@ -915,6 +957,7 @@ def save_templates(path, templates):
             **{
                 key: templates[key]
                 for key in (
+                    "wrist_phase_reference",
                     "valid_counts",
                     "required_features",
                     "movement_valid_counts",

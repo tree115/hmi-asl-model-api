@@ -49,7 +49,7 @@
 <circle cx="212" cy="384.9" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="199" cy="384.7" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="211" cy="383.5" r="3" fill="#2463a6" fill-opacity="0.62"/>
-<path d="M 228 49.0 L 240 61.0 M 228 61.0 L 240 49.0" stroke="#b45309" stroke-width="3"/>
+<path d="M 228 378.80684868043215 L 240 390.80684868043215 M 228 390.80684868043215 L 240 378.80684868043215" stroke="#b45309" stroke-width="3"/>
 <text x="200" y="413" text-anchor="middle" font-size="13" font-family="sans-serif">index</text>
 <line x1="450" y1="385.0" x2="450" y2="379.5" stroke="#2463a6" stroke-width="2"/>
 <line x1="438" y1="385.0" x2="462" y2="385.0" stroke="#2463a6"/>
@@ -86,7 +86,7 @@
 <circle cx="462" cy="384.6" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="449" cy="384.9" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="461" cy="379.8" r="3" fill="#2463a6" fill-opacity="0.62"/>
-<path d="M 478 59.22429755909275 L 490 71.22429755909275 M 478 71.22429755909275 L 490 59.22429755909275" stroke="#b45309" stroke-width="3"/>
+<path d="M 478 378.58929249394237 L 490 390.58929249394237 M 478 390.58929249394237 L 490 378.58929249394237" stroke="#b45309" stroke-width="3"/>
 <text x="450" y="413" text-anchor="middle" font-size="13" font-family="sans-serif">middle</text>
 <line x1="700" y1="385.0" x2="700" y2="376.8" stroke="#2463a6" stroke-width="2"/>
 <line x1="688" y1="385.0" x2="712" y2="385.0" stroke="#2463a6"/>
@@ -123,10 +123,10 @@
 <circle cx="712" cy="384.2" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="699" cy="384.8" r="3" fill="#2463a6" fill-opacity="0.62"/>
 <circle cx="711" cy="382.5" r="3" fill="#2463a6" fill-opacity="0.62"/>
-<path d="M 728 57.51056927001004 L 740 69.51056927001004 M 728 69.51056927001004 L 740 57.51056927001004" stroke="#b45309" stroke-width="3"/>
+<path d="M 728 378.1533014684395 L 740 390.1533014684395 M 728 390.1533014684395 L 740 378.1533014684395" stroke="#b45309" stroke-width="3"/>
 <text x="700" y="413" text-anchor="middle" font-size="13" font-family="sans-serif">ring</text>
 <circle cx="260" cy="455" r="4" fill="#2463a6"/>
 <text x="272" y="459" font-size="12" font-family="sans-serif">template clips (assumed correct)</text>
 <path d="M 560 449 L 572 461 M 560 461 L 572 449" stroke="#b45309" stroke-width="3"/>
-<text x="580" y="459" font-size="12" font-family="sans-serif">tuyen4 (unlabelled)</text>
+<text x="580" y="459" font-size="12" font-family="sans-serif">gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1 (unlabelled)</text>
 </svg>

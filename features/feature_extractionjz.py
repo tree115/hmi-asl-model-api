@@ -16,7 +16,7 @@ from features.feature_extraction import (
     signed_angle_feats,
 )
 
-FEATURE_VERSION = "jz_dual_fingertip_trajectory_v4"
+FEATURE_VERSION = "jz_dual_fingertip_trajectory_v5"
 LANDMARK_COUNT = 21
 DEFAULT_TARGET_FRAMES = 45
 TIP_LANDMARKS = {"J": 20, "Z": 8}
@@ -109,7 +109,19 @@ def _movement_window(tips, times):
     active = np.flatnonzero(speed >= threshold)
     if active.size == 0:
         return slice(0, len(times))
-    return slice(int(active[0]), int(active[-1]) + 2)
+    start, stop = int(active[0]), int(active[-1]) + 2
+    # Tracking jitter during a final hold can keep instantaneous speed high.
+    # Remove only a continuous plateau at the endpoint, retaining its arrival.
+    end_time = times[stop - 1]
+    end_samples = tips[start:stop][times[start:stop] >= end_time - 0.10]
+    endpoint = np.median(end_samples, axis=0)
+    excursion = np.linalg.norm(tips[start:stop] - endpoint, axis=2).max(axis=1)
+    outside = np.flatnonzero(excursion > 0.08)  # palm lengths
+    if outside.size:
+        arrival = start + int(outside[-1]) + 1
+        if arrival >= start + 2 and arrival < stop and end_time - times[arrival] >= 0.20:
+            stop = arrival + 1
+    return slice(start, stop)
 
 
 def _movement_features(track, times, target_frames):

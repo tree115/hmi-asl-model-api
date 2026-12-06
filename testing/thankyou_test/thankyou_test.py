@@ -12,35 +12,37 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from ai.gesturesign_features import landmarks as lm
+from ai.gesturesign_features.features import left_is_dominant
 from errors.error_detection_dynamic import (
     SCHEMA_VERSION_V2,
+    WEIGHTS_V2,
+    aggregate_v2_score,
+    detect_errors,
     load_templates,
 )
 from errors.feature_sample import (
     InsufficientHandDataError,
     build_dynamic_templates,
+    fit_scoring_calibration,
     fit_bad_rmse,
     make_feature_sample,
     save_templates,
 )
+from errors.threshold_config import SCORING_CACHE_VERSION
 from features.landmark_extraction import extract_video_landmarks
-from testing.popsign_scoring import (
-    TEMPLATE_AGGREGATION_METHOD,
-    detect_sample as _detect_sample,
-    load_scoring_calibration,
-    print_replay_scores,
-)
+from testing.popsign_scoring import TEMPLATE_AGGREGATION_METHOD
 
 DATASET_ROOT = ROOT / "dataset" / "popsign"
 TESTING_ROOT = Path(__file__).resolve().parent
-DEFAULT_TARGET_LABEL = "HELLO"
-DEFAULT_TEST_VIDEO_INDEX = 5
+DEFAULT_TARGET_LABEL = "THANKYOU"
+DEFAULT_TEST_VIDEO_INDEX = 6
 DEFAULT_TOP_K = 5
 # Stems of intentionally incorrect attempts with saved .landmarks.json files.
 # Keep the clips used for evaluation out of this list.
-BAD_CALIBRATION_CLIPS = []
+# Temporary negative examples: wrong-sign clips stored as landmark replays.
+BAD_CALIBRATION_CLIPS = ["tuyen4", "thankyou2"]
 TARGET_FRAMES = 32
-TEMPLATE_METHOD = "popsign_all_clips_v6_body_scaled_anchor_class"
+TEMPLATE_METHOD = "popsign_all_clips_v5_pooled_curvature"
 DEFAULT_IMAGE_MIRRORED = False
 POPSIGN_PREPROCESS_OPTIONS = {
     "max_gap": 8,
@@ -78,7 +80,7 @@ def _paths_for_label(label):
     )
 
 
-# Backward-compatible aliases for the original HELLO replay helper.
+# Convenience aliases for the default label.
 _DEFAULT_PATHS = _paths_for_label(DEFAULT_TARGET_LABEL)
 VIDEO_DIR = _DEFAULT_PATHS.video_dir
 TEST_VIDEO_DIR = _DEFAULT_PATHS.test_video_dir
@@ -99,14 +101,31 @@ REPLAY_LANDMARK_GROUPS = (
 )
 
 
-def _save_video_replay(video_path, replay_path, target_label, image_mirrored):
+def _save_video_replay(
+    video_path, replay_path, target_label, handedness, image_mirrored
+):
     frames, fps, width, height = extract_video_landmarks(
         video_path, image_mirrored=image_mirrored
     )
+    left = frames[:, lm.LEFT_HAND_START : lm.LEFT_HAND_START + lm.N_HAND]
+    right = frames[:, lm.RIGHT_HAND_START : lm.RIGHT_HAND_START + lm.N_HAND]
+    detected_handedness = None
+    if np.isfinite(left).all(axis=2).any() or np.isfinite(right).all(axis=2).any():
+        detected_handedness = "left" if left_is_dominant(frames) else "right"
+
+    groups = REPLAY_LANDMARK_GROUPS
+    if handedness and detected_handedness and handedness != detected_handedness:
+        # Swap the hand labels in the replay while preserving image coordinates.
+        groups = (
+            ("face", lm.FACE_START, lm.N_FACE),
+            ("left_hand", lm.RIGHT_HAND_START, lm.N_HAND),
+            ("pose", lm.POSE_START, lm.N_POSE),
+            ("right_hand", lm.LEFT_HAND_START, lm.N_HAND),
+        )
     samples = []
     for frame in frames:
         sample = {}
-        for group, start, count in REPLAY_LANDMARK_GROUPS:
+        for group, start, count in groups:
             points = frame[start : start + count]
             valid = np.isfinite(points).all(axis=1)
             sample[group] = (
@@ -123,6 +142,8 @@ def _save_video_replay(video_path, replay_path, target_label, image_mirrored):
         "client_attempt_id": video_path.stem,
         "source_video": video_path.relative_to(ROOT).as_posix(),
         "target_label": target_label,
+        "handedness": handedness or detected_handedness,
+        "detected_handedness": detected_handedness,
         "image_mirrored": image_mirrored,
         "fps": fps,
         "image_width": width,
@@ -167,7 +188,10 @@ def _replay_landmarks(replay):
                 if x is not None and y is not None:
                     frame[point_index] = (float(x), float(y), 0.0)
             frames.append(frame)
-        return np.stack(frames), clip
+        return np.stack(frames), {
+            **clip,
+            "handedness": clip.get("handedness", replay.get("handedness")),
+        }
 
     samples = replay.get("frames")
     if not isinstance(samples, list) or not samples:
@@ -222,6 +246,7 @@ def _replay_landmarks(replay):
         "id": replay.get("client_attempt_id", "word_request"),
         "sign": label,
         "fps": float(fps),
+        "handedness": replay.get("handedness"),
     }
     return np.stack(frames), clip
 
@@ -236,6 +261,157 @@ def _jsonable(value):
     if isinstance(value, (list, tuple)):
         return [_jsonable(item) for item in value]
     return value
+
+
+def _apply_motion_review_policy(detection):
+    """Keep short, strong motion mismatches visible in scores and review state."""
+    components = detection.get("components", {})
+    candidates = detection.get("review_candidates", [])
+    motion = [
+        item for item in candidates
+        if item.get("component") in {"movement", "trajectory"}
+    ]
+    strong = [
+        item for item in motion
+        if float(item.get("geometric_threshold") or 0) > 0
+        and abs(float(item.get("delta") or 0))
+        >= 3.0 * float(item["geometric_threshold"])
+    ]
+
+    # A sustained path deviation and temporally nearby velocity/timing evidence
+    # corroborate one another even when either candidate lacks its own peer.
+    trajectories = [item for item in motion if item.get("component") == "trajectory"]
+    motion_signals = [item for item in motion if item.get("component") == "movement"]
+    corroborated = []
+    for path_item in trajectories:
+        path_step = path_item.get("time_step")
+        sustained = int(path_item.get("observed_consecutive_frames", 0)) >= 4
+        nearby = [
+            item for item in motion_signals
+            if (
+                "__phase_time__" in item.get("feature", "")
+                and float(item.get("geometric_threshold") or 0) > 0
+                and abs(float(item.get("delta") or 0))
+                >= 3.0 * float(item["geometric_threshold"])
+            ) or (
+                path_step is not None and item.get("time_step") is not None
+                and abs(int(item["time_step"]) - int(path_step)) <= 5
+            )
+        ]
+        if sustained and nearby:
+            corroborated.extend([path_item, *nearby])
+    promoted = {id(item) for item in corroborated}
+    for item in corroborated:
+        item["cross_signal_corroboration"] = True
+        item["corroborated_by"] = sorted({
+            peer.get("component", "") for peer in corroborated
+            if peer is not item
+        })
+        item["status"] = "possible_error"
+        item["reason"] = "cross_signal_motion_corroboration"
+    if strong:
+        for item in strong:
+            item.setdefault("status", "needs_review")
+            item["reason"] = "strong_motion_deviation_requires_review"
+
+    for group in ("movement", "trajectory"):
+        component = components.get(group)
+        if not component:
+            continue
+        group_candidates = [item for item in motion if item.get("component") == group]
+        if not group_candidates:
+            continue
+        confirmed = [item for item in corroborated if item.get("component") == group]
+        unconfirmed_strong = [item for item in strong if item.get("component") == group]
+        if confirmed:
+            component["status"] = "possible_error"
+            component["confirmed_features"] = sorted({item["feature"] for item in confirmed})
+            cap = 60.0
+        elif unconfirmed_strong:
+            component["status"] = "different_but_acceptable"
+            component["fit_confidence"] = "low"
+            component.setdefault("review_reasons", []).append("strong_motion_deviation")
+            cap = 70.0
+        else:
+            continue
+        score = component.get("score")
+        if isinstance(score, (int, float)):
+            component["score"] = min(float(score), cap)
+        component["motion_evidence_score_cap"] = cap
+
+    if corroborated:
+        detection["status"] = "possible_error"
+        detection["motion_corroboration"] = "trajectory_with_velocity_or_timing"
+    for profile in detection.get("scoring_profiles", []):
+        weights = profile.get("weights", {})
+        limits = [
+            components[group]["motion_evidence_score_cap"]
+            for group in ("movement", "trajectory")
+            if group in components and group in weights
+            and "motion_evidence_score_cap" in components[group]
+        ]
+        if limits and isinstance(profile.get("score"), (int, float)):
+            profile["score"] = min(profile["score"], min(limits))
+    score_limits = [
+        components[group]["motion_evidence_score_cap"]
+        for group in ("movement", "trajectory")
+        if group in components and "motion_evidence_score_cap" in components[group]
+    ]
+    if score_limits and isinstance(detection.get("score"), (int, float)):
+        detection["score"] = min(detection["score"], min(score_limits))
+    return detection
+
+
+def _detect_sample(sample, templates, calibration=None, top_k=DEFAULT_TOP_K):
+    detection = detect_errors(
+        sample,
+        sample["label"],
+        templates,
+        calibration=calibration,
+        include_metrics=bool(calibration),
+        top_k=top_k,
+    )
+    components = detection["components"]
+    full_weights = {group: WEIGHTS_V2[group] for group in components}
+    if calibration:
+        legacy_scores = [
+            item.get("legacy_score", item["score"]) for item in components.values()
+        ]
+        detection["legacy_score"] = (
+            round(
+                float(np.average(legacy_scores, weights=list(full_weights.values()))), 1
+            )
+            if all(score is not None for score in legacy_scores)
+            else None
+        )
+    core_groups = ("handshape", "orientation", "location", "trajectory")
+    core_weights = {group: WEIGHTS_V2[group] for group in core_groups}
+    core_score = aggregate_v2_score(components, core_weights)
+    return {
+        **detection,
+        "handedness": sample["handedness"],
+        "scoring_profiles": [
+            {
+                "name": "full",
+                "weights": full_weights,
+                "score": detection["score"],
+            },
+            {
+                "name": "phonological_core",
+                "weights": core_weights,
+                "score": core_score,
+            },
+        ],
+        "quality": {
+            **detection["quality"],
+            "status": (
+                "insufficient_tracking"
+                if detection.get("errors") and isinstance(detection["errors"][0], str)
+                else "partial" if detection["missing_required_components"] else "usable"
+            ),
+            "image_dimensions": sample.get("image_dimensions"),
+        },
+    }
 
 
 def _make_replay_sample(
@@ -264,6 +440,7 @@ def _make_replay_sample(
         fps=float(clip["fps"]),
         label=label.strip().upper(),
         signer_id=str(clip.get("id", "replay")),
+        handedness=clip.get("handedness"),
         target_frames=TARGET_FRAMES,
         image_width=image_width,
         image_height=image_height,
@@ -486,18 +663,52 @@ def _load_cached_popsign_samples(video_paths, paths, image_mirrored):
     return records, samples
 
 
-def _load_scoring_calibration(
-    paths, templates, *, plot_candidate=None, candidate_label="unlabelled attempt"
-):
-    return load_scoring_calibration(
-        paths,
-        templates,
-        _make_popsign_sample,
-        template_method=TEMPLATE_METHOD,
-        target_frames=TARGET_FRAMES,
-        plot_candidate=plot_candidate,
-        candidate_label=candidate_label,
+def _load_scoring_calibration(paths, templates):
+    path = paths.template_path.with_suffix(".scoring.json")
+    sources = (paths.template_path, paths.clips_path, paths.clips_metadata_path)
+    fingerprint = [
+        TEMPLATE_METHOD,
+        TEMPLATE_AGGREGATION_METHOD,
+        *[source.stat().st_mtime_ns for source in sources],
+    ]
+    if path.exists():
+        cache = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            cache.get("version") == SCORING_CACHE_VERSION
+            and cache.get("sources") == fingerprint
+        ):
+            templates["geometric_spread"] = cache["geometric_spread"]
+            return cache["calibration"]
+
+    metadata = json.loads(paths.clips_metadata_path.read_text(encoding="utf-8"))
+    with np.load(paths.clips_path, allow_pickle=False) as archive:
+        samples = [
+            _make_popsign_sample(archive[record["array_key"]], record, paths.label)
+            for record in metadata["clips"]
+        ]
+    print(
+        f"Fitting scoring calibration with signer-held-out folds from {len(samples)} clips"
     )
+    spread = {}
+    calibration = fit_scoring_calibration(
+        samples, TARGET_FRAMES, geometric_spread=spread
+    )
+    templates["geometric_spread"] = spread
+    path.write_text(
+        json.dumps(
+            {
+                "version": SCORING_CACHE_VERSION,
+                "sources": fingerprint,
+                "template_mtime_ns": sources[0].stat().st_mtime_ns,
+                "calibration": calibration,
+                "geometric_spread": spread,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return calibration
 
 
 def _apply_bad_calibration(templates, baselines, test_video, paths):
@@ -540,7 +751,13 @@ def _available_labels():
     return labels
 
 
-def _run_label(paths, test_video_index, top_k, image_mirrored):
+def _run_label(
+    paths,
+    test_video_index,
+    top_k,
+    handedness=None,
+    image_mirrored=DEFAULT_IMAGE_MIRRORED,
+):
     test_videos = sorted(
         path for path in paths.test_video_dir.glob("*.mp4") if path.is_file()
     )
@@ -648,28 +865,12 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
             paths.template_metadata_path.read_text(encoding="utf-8")
         )
 
-    _save_video_replay(test_video, replay_path, paths.label, image_mirrored)
+    calibration = _apply_bad_calibration(
+        templates, _load_scoring_calibration(paths, templates), test_video, paths
+    ).get(paths.label)
+    _save_video_replay(test_video, replay_path, paths.label, handedness, image_mirrored)
     replay = json.loads(replay_path.read_text(encoding="utf-8"))
     replay_frames, clip = _replay_landmarks(replay)
-    replay_sample = _make_replay_sample(
-        replay_frames,
-        clip,
-        replay["image_width"],
-        replay["image_height"],
-        assumed_dimensions=False,
-        target_label=paths.label,
-    )
-    calibration = _apply_bad_calibration(
-        templates,
-        _load_scoring_calibration(
-            paths,
-            templates,
-            plot_candidate=replay_sample,
-            candidate_label=test_video.stem,
-        ),
-        test_video,
-        paths,
-    ).get(paths.label)
     output = {
         "template": str(paths.template_path.relative_to(ROOT)),
         "template_summary": {
@@ -685,8 +886,16 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
                 "source_video": replay["source_video"],
                 "clip_id": clip["id"],
                 "scenario": "video_dimensions",
-                "error_detection": _detect_sample(
-                    replay_sample, templates, calibration, top_k
+                "error_detection": _detect_replay(
+                    replay_frames,
+                    clip,
+                    templates,
+                    replay["image_width"],
+                    replay["image_height"],
+                    assumed_dimensions=False,
+                    calibration=calibration,
+                    top_k=top_k,
+                    target_label=paths.label,
                 ),
             },
         ],
@@ -703,9 +912,7 @@ def _run_label(paths, test_video_index, top_k, image_mirrored):
         encoding="utf-8",
     )
     print(f"[{paths.label}] Landmark JSON: {replay_path}")
-    print_replay_scores(
-        paths.label, output_path, output["replay"][0]["error_detection"]
-    )
+    print(f"[{paths.label}] Error detection JSON: {output_path}")
 
 
 def main(argv=None):
@@ -715,7 +922,7 @@ def main(argv=None):
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--label",
-        help="One ASCII-letter label to evaluate (default: HELLO)",
+        help=f"One ASCII-letter label to evaluate (default: {DEFAULT_TARGET_LABEL})",
     )
     selection.add_argument(
         "--all-labels",
@@ -725,13 +932,18 @@ def main(argv=None):
     parser.add_argument(
         "--test-video-index",
         type=int,
-        help="Sorted held-out video index; defaults to 6 for one label and 0 for all",
+        help=f"Zero-based index in the sorted test folder (default: {DEFAULT_TEST_VIDEO_INDEX})",
     )
     parser.add_argument(
         "--top-k",
         type=int,
         default=DEFAULT_TOP_K,
         help=f"Maximum deviations per component (default: {DEFAULT_TOP_K})",
+    )
+    parser.add_argument(
+        "--handedness",
+        choices=("left", "right"),
+        help="Override the detected signing hand for the test clip",
     )
     parser.add_argument(
         "--image-mirrored",
@@ -762,6 +974,7 @@ def main(argv=None):
             _paths_for_label(label),
             test_video_index,
             args.top_k,
+            args.handedness,
             args.image_mirrored,
         )
 

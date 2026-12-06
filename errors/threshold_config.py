@@ -16,7 +16,7 @@ class MeasurementThreshold:
 FACE_REFERENCE_MAX_DISTANCE = 0.20
 
 # The scoring sidecar stores native-unit residual statistics from this version.
-SCORING_CACHE_VERSION = 14
+SCORING_CACHE_VERSION = 19
 GEOMETRIC_THRESHOLD_PERCENTILES = (90.0, 99.0)
 GEOMETRIC_THRESHOLD_MIN_SIGNERS = 5
 
@@ -82,6 +82,8 @@ GENERATED_FAMILIES = {
     ),
     "wrist_velocity_x": _WRIST_VELOCITY,
     "wrist_velocity_y": _WRIST_VELOCITY,
+    "tip_velocity_x": _WRIST_VELOCITY,
+    "tip_velocity_y": _WRIST_VELOCITY,
     "displacement_x": _DISPLACEMENT,
     "displacement_y": _DISPLACEMENT,
     "finger_curvature": MeasurementFamily(

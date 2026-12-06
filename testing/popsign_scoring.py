@@ -19,7 +19,7 @@ from features.feature_extraction import V2_FEATURE_PROFILE
 
 
 TEMPLATE_AGGREGATION_METHOD = (
-    f"signer_balanced_dtw_{V2_FEATURE_PROFILE}_curvature_range_body_scaled_anchor_class_d_clip_loo"
+    f"signer_balanced_wrist_phases_dtw_band_20_{V2_FEATURE_PROFILE}_curvature_range_body_scaled_anchor_class_d_clip_loo"
 )
 CURVATURE_PLOT_FEATURES = (
     "dominant_index_curvature",

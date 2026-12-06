@@ -14,7 +14,7 @@ from errors.error_detectionjz import (
 )
 from errors.jz_sample import build_reference_template_from_directory
 from features.feature_extractionjz import TrackingError, extract_jz_features
-from testing.test_JZ import main as run_jz_test
+from testing.test_JZ.test_JZ import main as run_jz_test
 
 
 def _hand_clip(label, *, translation=(0.0, 0.0), scale=1.0, frames=45):
@@ -108,8 +108,13 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             mirrored, times, image_mirrored=True, **options
         )
         left_hand_features = extract_jz_features(
-            mirrored, times, handedness="Left", image_mirrored=False,
-            label="J", image_width=width, image_height=height,
+            mirrored,
+            times,
+            handedness="Left",
+            image_mirrored=False,
+            label="J",
+            image_width=width,
+            image_height=height,
         )
 
         for candidate in (unmirrored_features, left_hand_features):
@@ -182,7 +187,7 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
         matching = detect_jz_errors(reference, "J", templates)
         self.assertEqual(matching["label"], "J")
         self.assertEqual(matching["status"], "ok")
-        self.assertTrue(matching["passed"])
+        self.assertIsNone(matching["passed"])
         self.assertEqual(matching["score"], 100.0)
         self.assertEqual(matching["issues"], [])
         self.assertIsNone(matching["primary_issue"])
@@ -196,38 +201,41 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
         pinky["trajectory"][24:, 0] += 0.5
         incorrect["movement"]["pinky"] = pinky
         result = detect_jz_errors(incorrect, "J", templates)
-        self.assertFalse(result["passed"])
-        issue = next(item for item in result["issues"]
-                     if item["code"] == "trajectory.pinky_tip_dx_from_start_deviation")
+        self.assertIsNone(result["passed"])
+        issue = next(
+            item
+            for item in result["issues"]
+            if item["code"] == "trajectory.pinky_tip_dx_from_start_deviation"
+        )
         self.assertGreater(issue["params"]["actual"], issue["params"]["expected"])
         self.assertGreaterEqual(issue["input_frames"][0], 0)
         self.assertLessEqual(issue["input_frames"][1], 44)
 
     def test_handshape_and_orientation_deviations_are_scored(self):
         reference = _extract("J")
-        templates = build_jz_templates(
-            [{"label": "J", "features": reference}]
-        )
+        templates = build_jz_templates([{"label": "J", "features": reference}])
 
         incorrect_handshape = dict(reference)
         incorrect_handshape["handshape"] = reference["handshape"].copy()
         incorrect_handshape["handshape"][18:23, 1] += 0.5
-        handshape_result = detect_jz_errors(
-            incorrect_handshape, "J", templates
-        )
+        handshape_result = detect_jz_errors(incorrect_handshape, "J", templates)
         self.assertLess(handshape_result["components"]["handshape"]["score"], 100)
-        self.assertIn("handshape.thumb_base_angle_deviation",
-                      {item["code"] for item in handshape_result["issues"]})
+        self.assertIn(
+            "handshape.thumb_base_angle_deviation",
+            {item["code"] for item in handshape_result["issues"]},
+        )
 
         incorrect_orientation = dict(reference)
-        incorrect_orientation["orientation_image_sequence"] = reference["orientation_image_sequence"].copy()
+        incorrect_orientation["orientation_image_sequence"] = reference[
+            "orientation_image_sequence"
+        ].copy()
         incorrect_orientation["orientation_image_sequence"][18:23, 2] += 0.5
-        orientation_result = detect_jz_errors(
-            incorrect_orientation, "J", templates
-        )
+        orientation_result = detect_jz_errors(incorrect_orientation, "J", templates)
         self.assertLess(orientation_result["components"]["orientation"]["score"], 100)
-        self.assertIn("orientation.finger_dir_cos_deviation",
-                      {item["code"] for item in orientation_result["issues"]})
+        self.assertIn(
+            "orientation.finger_dir_cos_deviation",
+            {item["code"] for item in orientation_result["issues"]},
+        )
 
     def test_templates_round_trip_without_pickle(self):
         features = _extract("Z")
@@ -241,7 +249,7 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             loaded = load_jz_templates(path)
 
         result = detect_jz_errors(features, "Z", loaded)
-        self.assertTrue(result["passed"])
+        self.assertIsNone(result["passed"])
         self.assertEqual(result["score"], 100)
         self.assertIsNone(result["margin"])
 
@@ -258,9 +266,10 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
         )
         result = detect_jz_errors(incorrect, "Z", templates)
 
-        self.assertFalse(result["passed"])
-        turn_count = next(item for item in result["issues"]
-                          if item["code"] == "z.corner_count_low")
+        self.assertIsNone(result["passed"])
+        turn_count = next(
+            item for item in result["issues"] if item["code"] == "z.corner_count_low"
+        )
         self.assertEqual(turn_count["params"]["actual"], 0)
         self.assertEqual(turn_count["params"]["expected"], 2)
         self.assertEqual(turn_count["phase"], "whole")
@@ -272,9 +281,13 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
 
     def test_closest_label_and_calibrated_margin(self):
         j, z = _extract("J"), _extract("Z")
-        templates = build_jz_templates([
-            {"label": "J", "features": j}, {"label": "Z", "features": z},
-        ])
+        templates = build_jz_templates(
+            [
+                {"label": "J", "signer_id": "a", "features": j},
+                {"label": "J", "signer_id": "b", "features": j},
+                {"label": "Z", "signer_id": "a", "features": z},
+            ]
+        )
         templates["score_thresholds"] = {"J": 80, "Z": 80}
         result = detect_jz_errors({**z, "label": None}, "J", templates)
         self.assertEqual(result["closest_label"], {"label": "Z", "score": 100.0})
@@ -303,11 +316,10 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
         options = dict(image_width=width, image_height=height)
         reference = extract_jz_features(hand, times, **options)
         templates = build_jz_templates([{"label": "Z", "features": reference}])
-        padded = np.concatenate((np.repeat(hand[:1], 6, axis=0), hand,
-                                 np.repeat(hand[-1:], 7, axis=0)))
-        slower = extract_jz_features(
-            padded, np.arange(len(padded)) * 40.0, **options
+        padded = np.concatenate(
+            (np.repeat(hand[:1], 6, axis=0), hand, np.repeat(hand[-1:], 7, axis=0))
         )
+        slower = extract_jz_features(padded, np.arange(len(padded)) * 40.0, **options)
         self.assertEqual(slower["segment_start_frame"], 6)
         self.assertEqual(slower["segment_end_frame"], 50)
         self.assertGreater(slower["duration_seconds"], reference["duration_seconds"])
@@ -322,7 +334,9 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             for label in ("J", "Z"):
                 points, times, width, height = _hand_clip(label)
                 payload = {
-                    "target_label": label, "image_width": width, "image_height": height,
+                    "target_label": label,
+                    "image_width": width,
+                    "image_height": height,
                     "handedness": "Right",
                     "frames": [
                         {"timestamp_ms": time, "landmarks": frame.tolist()}
@@ -332,8 +346,14 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
                 for signer in ("a", "b"):
                     filename = f"{label}_{signer}.json"
                     (root / filename).write_text(json.dumps(payload), encoding="utf-8")
-                    entries.append(dict(path=filename, label=label, signer_id=signer,
-                                        handedness="Right"))
+                    entries.append(
+                        dict(
+                            path=filename,
+                            label=label,
+                            signer_id=signer,
+                            handedness="Right",
+                        )
+                    )
 
             query = root / "query.json"
             query.write_text(json.dumps(payload), encoding="utf-8")
@@ -343,15 +363,26 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             output = root / "result.json"
             options = ["--template", str(template_path), "--output", str(output)]
 
-            self.assertEqual(run_jz_test([
-                "--template-only", "--manifest", str(manifest),
-                "--target-frames", "12", *options,
-            ]), 0)
+            self.assertEqual(
+                run_jz_test(
+                    [
+                        "--template-only",
+                        "--manifest",
+                        str(manifest),
+                        "--target-frames",
+                        "12",
+                        *options,
+                    ]
+                ),
+                0,
+            )
             cache = json.loads(output.read_text(encoding="utf-8"))["template_cache"]
             self.assertFalse(cache["reused"])
             self.assertTrue(Path(cache["training_report"]).is_file())
-            with patch("testing.test_JZ.build_template_archive",
-                       side_effect=AssertionError("archive should be reused")):
+            with patch(
+                "testing.test_JZ.test_JZ_output.test_JZ.build_template_archive",
+                side_effect=AssertionError("archive should be reused"),
+            ):
                 self.assertEqual(run_jz_test(["--input", str(query), *options]), 0)
 
             report = json.loads(output.read_text(encoding="utf-8"))

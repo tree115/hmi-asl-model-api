@@ -1,5 +1,5 @@
 {
-  "template": "testing\\popsign_hello_template_v2.npz",
+  "template": "testing\\hello_test\\popsign_hello_template_v2.npz",
   "template_summary": {
     "source_video_count": 30,
     "template_video_count": 30,
@@ -3385,7 +3385,7 @@
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "bad_sample_count": 2
     },
     "orientation": {
       "base_rmse": 0.4459595492868946,
@@ -3891,7 +3891,7 @@
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "bad_sample_count": 2
     },
     "location": {
       "base_rmse": 0.6987134749757267,
@@ -13477,15 +13477,15 @@
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "bad_sample_count": 2
     },
     "trajectory": {
-      "base_rmse": 0.717899562386755,
-      "p90_rmse": 1.8119373448623934,
-      "bad_rmse": 2.108598822397746,
-      "positive_p99_5_rmse": 2.108598822397746,
+      "base_rmse": 0.721316072745777,
+      "p90_rmse": 1.8181531994313211,
+      "bad_rmse": 2.0693554503281106,
+      "positive_p99_5_rmse": 2.0693554503281106,
       "bad_rmse_source": "positive_leave_one_clip_out_p99_5",
-      "expected_outlier_rate": 0.3121219758064516,
+      "expected_outlier_rate": 0.29389280913978494,
       "sample_count": 24,
       "clip_count": 30,
       "signer_count": 16,
@@ -13495,7 +13495,7 @@
       "bad_threshold_reliable": false,
       "component_peak_abs_z_distribution": [
         1.7969992604338254,
-        6.0080773908835035,
+        6.003428256776424,
         2.1919338018344763,
         1.8974211954699731,
         2.855554126208963,
@@ -13521,7 +13521,7 @@
       ],
       "component_peak_abs_z_by_clip": {
         "clip_0000": 1.7969992604338254,
-        "clip_0001": 6.0080773908835035,
+        "clip_0001": 6.003428256776424,
         "clip_0002": 2.1919338018344763,
         "clip_0003": 1.8974211954699731,
         "clip_0005": 2.855554126208963,
@@ -13548,11 +13548,11 @@
       "feature_peak_abs_z_distribution": {
         "dominant_wrist_x": [
           0.9888045201940935,
-          1.2559305653498802,
+          1.5456737190096812,
           1.2255105700378912,
           1.309907535841212,
           2.855554126208963,
-          2.209941640357952,
+          1.7992657069634956,
           2.966338768765018,
           0.9308443153262029,
           1.4016388820688153,
@@ -13573,12 +13573,12 @@
           0.6252002870109828
         ],
         "dominant_wrist_y": [
-          1.689172029373093,
-          1.472588734702797,
+          1.7374865492068217,
+          1.402546724435409,
           1.1632528599596705,
           1.0528150885890295,
           2.016568464994289,
-          2.0150429733512794,
+          2.0003934729856994,
           1.2957067126873536,
           0.9982542663248406,
           0.7046876977202114,
@@ -13590,7 +13590,7 @@
           1.118353670150328,
           1.8318475302527606,
           1.2920099312994204,
-          1.0558884485357167,
+          0.9766224379166921,
           0.8091179488530962,
           0.6801101577559179,
           0.8304509455173777,
@@ -13600,11 +13600,11 @@
         ],
         "dominant_thumb_tip_x": [
           0.8286144464348264,
-          2.6450090515308773,
+          2.647377219591335,
           1.5009229360048775,
           1.7534835830961142,
           2.1833807479426546,
-          2.5165547498438263,
+          3.9073908262096135,
           2.0017726803754776,
           1.169691533742686,
           2.656686863947795,
@@ -13630,7 +13630,7 @@
           1.1902180607583746,
           1.0544427960041645,
           1.8063418053401274,
-          1.115280269530424,
+          1.1004039476789815,
           1.6680257047386973,
           1.3469240812862278,
           0.8516008862051904,
@@ -13652,7 +13652,7 @@
         ],
         "dominant_index_tip_x": [
           1.69111237027826,
-          5.3747934237227275,
+          5.3541393539330935,
           1.7266353473669747,
           1.6549957640077722,
           2.281149154940811,
@@ -13668,7 +13668,7 @@
           1.4278453985094934,
           1.2844891006705235,
           1.7462984275426487,
-          1.808167418702227,
+          1.6647646829086682,
           0.9936268595103352,
           0.7804861098590147,
           1.172098026219207,
@@ -13678,7 +13678,7 @@
         ],
         "dominant_index_tip_y": [
           1.4780028282703916,
-          3.360091033914375,
+          3.388767863043672,
           1.5722337400122675,
           1.3134183946399653,
           2.1397065673512623,
@@ -13704,7 +13704,7 @@
         ],
         "dominant_middle_tip_x": [
           1.7090540647898629,
-          5.826703269947321,
+          5.814105259810501,
           1.777265711108718,
           1.6105254408759149,
           2.371190971136632,
@@ -13720,7 +13720,7 @@
           1.5386847506521,
           1.697956082992188,
           1.6106917086290327,
-          1.08976982873775,
+          1.1990281451348075,
           1.046143489162624,
           1.1203538953508625,
           1.2033670660185936,
@@ -13730,7 +13730,7 @@
         ],
         "dominant_middle_tip_y": [
           1.2454099097895293,
-          3.7148113042178927,
+          3.6950665506928373,
           1.7416848535951686,
           1.5231502906522958,
           2.088042341691823,
@@ -13756,7 +13756,7 @@
         ],
         "dominant_ring_tip_x": [
           1.7969992604338254,
-          6.0080773908835035,
+          6.003428256776424,
           1.9217593704037137,
           1.7160675303667772,
           2.494097227213044,
@@ -13782,7 +13782,7 @@
         ],
         "dominant_ring_tip_y": [
           1.1002839089670027,
-          3.7895720720595287,
+          3.7841789390331835,
           1.6914506019518967,
           1.4411417039768513,
           1.6677467095238212,
@@ -13808,7 +13808,7 @@
         ],
         "dominant_pinky_tip_x": [
           1.4672369730057746,
-          4.838128587840657,
+          4.897766671928196,
           2.1919338018344763,
           1.8974211954699731,
           2.3138968261420647,
@@ -13834,7 +13834,7 @@
         ],
         "dominant_pinky_tip_y": [
           1.2119301681100811,
-          3.462799095195757,
+          3.4039020796770187,
           1.5030726302636492,
           1.2007733605835849,
           1.5932443251108497,
@@ -13862,11 +13862,11 @@
       "feature_peak_abs_z_by_clip": {
         "dominant_wrist_x": {
           "clip_0000": 0.9888045201940935,
-          "clip_0001": 1.2559305653498802,
+          "clip_0001": 1.5456737190096812,
           "clip_0002": 1.2255105700378912,
           "clip_0003": 1.309907535841212,
           "clip_0005": 2.855554126208963,
-          "clip_0006": 2.209941640357952,
+          "clip_0006": 1.7992657069634956,
           "clip_0008": 2.966338768765018,
           "clip_0009": 0.9308443153262029,
           "clip_0010": 1.4016388820688153,
@@ -13887,12 +13887,12 @@
           "clip_0028": 0.6252002870109828
         },
         "dominant_wrist_y": {
-          "clip_0000": 1.689172029373093,
-          "clip_0001": 1.472588734702797,
+          "clip_0000": 1.7374865492068217,
+          "clip_0001": 1.402546724435409,
           "clip_0002": 1.1632528599596705,
           "clip_0003": 1.0528150885890295,
           "clip_0005": 2.016568464994289,
-          "clip_0006": 2.0150429733512794,
+          "clip_0006": 2.0003934729856994,
           "clip_0008": 1.2957067126873536,
           "clip_0009": 0.9982542663248406,
           "clip_0010": 0.7046876977202114,
@@ -13904,7 +13904,7 @@
           "clip_0017": 1.118353670150328,
           "clip_0019": 1.8318475302527606,
           "clip_0020": 1.2920099312994204,
-          "clip_0021": 1.0558884485357167,
+          "clip_0021": 0.9766224379166921,
           "clip_0022": 0.8091179488530962,
           "clip_0024": 0.6801101577559179,
           "clip_0025": 0.8304509455173777,
@@ -13914,11 +13914,11 @@
         },
         "dominant_thumb_tip_x": {
           "clip_0000": 0.8286144464348264,
-          "clip_0001": 2.6450090515308773,
+          "clip_0001": 2.647377219591335,
           "clip_0002": 1.5009229360048775,
           "clip_0003": 1.7534835830961142,
           "clip_0005": 2.1833807479426546,
-          "clip_0006": 2.5165547498438263,
+          "clip_0006": 3.9073908262096135,
           "clip_0008": 2.0017726803754776,
           "clip_0009": 1.169691533742686,
           "clip_0010": 2.656686863947795,
@@ -13944,7 +13944,7 @@
           "clip_0002": 1.1902180607583746,
           "clip_0003": 1.0544427960041645,
           "clip_0005": 1.8063418053401274,
-          "clip_0006": 1.115280269530424,
+          "clip_0006": 1.1004039476789815,
           "clip_0008": 1.6680257047386973,
           "clip_0009": 1.3469240812862278,
           "clip_0010": 0.8516008862051904,
@@ -13966,7 +13966,7 @@
         },
         "dominant_index_tip_x": {
           "clip_0000": 1.69111237027826,
-          "clip_0001": 5.3747934237227275,
+          "clip_0001": 5.3541393539330935,
           "clip_0002": 1.7266353473669747,
           "clip_0003": 1.6549957640077722,
           "clip_0005": 2.281149154940811,
@@ -13982,7 +13982,7 @@
           "clip_0017": 1.4278453985094934,
           "clip_0019": 1.2844891006705235,
           "clip_0020": 1.7462984275426487,
-          "clip_0021": 1.808167418702227,
+          "clip_0021": 1.6647646829086682,
           "clip_0022": 0.9936268595103352,
           "clip_0024": 0.7804861098590147,
           "clip_0025": 1.172098026219207,
@@ -13992,7 +13992,7 @@
         },
         "dominant_index_tip_y": {
           "clip_0000": 1.4780028282703916,
-          "clip_0001": 3.360091033914375,
+          "clip_0001": 3.388767863043672,
           "clip_0002": 1.5722337400122675,
           "clip_0003": 1.3134183946399653,
           "clip_0005": 2.1397065673512623,
@@ -14018,7 +14018,7 @@
         },
         "dominant_middle_tip_x": {
           "clip_0000": 1.7090540647898629,
-          "clip_0001": 5.826703269947321,
+          "clip_0001": 5.814105259810501,
           "clip_0002": 1.777265711108718,
           "clip_0003": 1.6105254408759149,
           "clip_0005": 2.371190971136632,
@@ -14034,7 +14034,7 @@
           "clip_0017": 1.5386847506521,
           "clip_0019": 1.697956082992188,
           "clip_0020": 1.6106917086290327,
-          "clip_0021": 1.08976982873775,
+          "clip_0021": 1.1990281451348075,
           "clip_0022": 1.046143489162624,
           "clip_0024": 1.1203538953508625,
           "clip_0025": 1.2033670660185936,
@@ -14044,7 +14044,7 @@
         },
         "dominant_middle_tip_y": {
           "clip_0000": 1.2454099097895293,
-          "clip_0001": 3.7148113042178927,
+          "clip_0001": 3.6950665506928373,
           "clip_0002": 1.7416848535951686,
           "clip_0003": 1.5231502906522958,
           "clip_0005": 2.088042341691823,
@@ -14070,7 +14070,7 @@
         },
         "dominant_ring_tip_x": {
           "clip_0000": 1.7969992604338254,
-          "clip_0001": 6.0080773908835035,
+          "clip_0001": 6.003428256776424,
           "clip_0002": 1.9217593704037137,
           "clip_0003": 1.7160675303667772,
           "clip_0005": 2.494097227213044,
@@ -14096,7 +14096,7 @@
         },
         "dominant_ring_tip_y": {
           "clip_0000": 1.1002839089670027,
-          "clip_0001": 3.7895720720595287,
+          "clip_0001": 3.7841789390331835,
           "clip_0002": 1.6914506019518967,
           "clip_0003": 1.4411417039768513,
           "clip_0005": 1.6677467095238212,
@@ -14122,7 +14122,7 @@
         },
         "dominant_pinky_tip_x": {
           "clip_0000": 1.4672369730057746,
-          "clip_0001": 4.838128587840657,
+          "clip_0001": 4.897766671928196,
           "clip_0002": 2.1919338018344763,
           "clip_0003": 1.8974211954699731,
           "clip_0005": 2.3138968261420647,
@@ -14148,7 +14148,7 @@
         },
         "dominant_pinky_tip_y": {
           "clip_0000": 1.2119301681100811,
-          "clip_0001": 3.462799095195757,
+          "clip_0001": 3.4039020796770187,
           "clip_0002": 1.5030726302636492,
           "clip_0003": 1.2007733605835849,
           "clip_0005": 1.5932443251108497,
@@ -14182,13 +14182,13 @@
         },
         "dominant_wrist_y": {
           "review_abs_z": 1.9493025138361346,
-          "bad_abs_z": 2.0163930334553433,
+          "bad_abs_z": 2.0147083409133013,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_thumb_tip_x": {
-          "review_abs_z": 2.606472761024762,
-          "bad_abs_z": 3.3437396382694624,
+          "review_abs_z": 2.653893970640857,
+          "bad_abs_z": 3.8528379146703995,
           "sample_count": 24,
           "reliable": false
         },
@@ -14200,54 +14200,55 @@
         },
         "dominant_index_tip_x": {
           "review_abs_z": 2.9737977585523256,
-          "bad_abs_z": 5.284743954955048,
+          "bad_abs_z": 5.266465103191222,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_index_tip_y": {
-          "review_abs_z": 3.776823519485011,
+          "review_abs_z": 3.7854265682238,
           "bad_abs_z": 5.9876486527937,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_middle_tip_x": {
           "review_abs_z": 2.8263836579576203,
-          "bad_abs_z": 5.623734054484291,
+          "bad_abs_z": 5.612584815513205,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_middle_tip_y": {
-          "review_abs_z": 4.311145977629252,
+          "review_abs_z": 4.305222551571735,
           "bad_abs_z": 5.529509585856227,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_ring_tip_x": {
           "review_abs_z": 2.7712453829243135,
-          "bad_abs_z": 5.793603791458663,
+          "bad_abs_z": 5.789489307773898,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_ring_tip_y": {
-          "review_abs_z": 3.920195911625279,
+          "review_abs_z": 3.9185779717173754,
           "bad_abs_z": 4.449965743124238,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_pinky_tip_x": {
           "review_abs_z": 2.6773861818140823,
-          "bad_abs_z": 4.65992827067316,
+          "bad_abs_z": 4.712707975090631,
           "sample_count": 24,
           "reliable": false
         },
         "dominant_pinky_tip_y": {
           "review_abs_z": 2.9997579950118043,
-          "bad_abs_z": 3.68094063200336,
+          "bad_abs_z": 3.674167475218705,
           "sample_count": 24,
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "motion_agreement_p10": 90.45876060996828,
+      "bad_sample_count": 2
     },
     "movement": {
       "base_rmse": 0.7807844804176712,
@@ -21803,7 +21804,8 @@
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "motion_agreement_p10": 70.89823995976147,
+      "bad_sample_count": 2
     },
     "duration": {
       "base_rmse": 0.43069574055434173,
@@ -21959,81 +21961,934 @@
           "reliable": false
         }
       },
-      "bad_sample_count": 0
+      "bad_sample_count": 2
+    }
+  },
+  "trajectory_scoring": {
+    "comparison": "band_constrained_dtw_and_unwarped_wrist_phases",
+    "alignment_diagnostics": {
+      "alignment": "dtw_band_constrained",
+      "band_ratio": 0.2,
+      "constrained_dtw_distance": 0.5424
+    },
+    "wrist_phase_fit": {
+      "phase": 1,
+      "reference_xy": [
+        -0.05553022027015686,
+        -0.0653737485408783
+      ],
+      "actual_xy": [
+        0.07103320956230164,
+        -0.0291377326939255
+      ],
+      "distance": 0.1316485875937006,
+      "positive_radius": 0.20210873538178442,
+      "applied_tolerance": 0.20210873538178442,
+      "direction_reliable": false,
+      "signer_count": 15,
+      "unmatched_motion": 0.0,
+      "vector_score": null,
+      "phase_count": 3,
+      "phases": [
+        {
+          "phase": 1,
+          "reference_xy": [
+            -0.05553022027015686,
+            -0.0653737485408783
+          ],
+          "actual_xy": [
+            0.07103320956230164,
+            -0.0291377326939255
+          ],
+          "distance": 0.1316485875937006,
+          "positive_radius": 0.20210873538178442,
+          "applied_tolerance": 0.20210873538178442,
+          "direction_reliable": false,
+          "signer_count": 15,
+          "unmatched_motion": 0.0,
+          "vector_score": null
+        },
+        {
+          "phase": 2,
+          "reference_xy": [
+            0.0666290670633316,
+            0.047097302973270416
+          ],
+          "actual_xy": [
+            -0.0002905428409576416,
+            0.012676514335907996
+          ],
+          "distance": 0.07525307223070846,
+          "positive_radius": 0.22069874701937106,
+          "applied_tolerance": 0.22069874701937106,
+          "direction_reliable": false,
+          "signer_count": 14,
+          "unmatched_motion": 0.0,
+          "vector_score": null
+        },
+        {
+          "phase": 3,
+          "reference_xy": [
+            0.028132006525993347,
+            0.03567907679826021
+          ],
+          "actual_xy": [
+            -0.005949884653091431,
+            0.011780721717514098
+          ],
+          "distance": 0.04162579346881451,
+          "positive_radius": 0.1336096273300585,
+          "applied_tolerance": 0.1336096273300585,
+          "direction_reliable": false,
+          "signer_count": 12,
+          "unmatched_motion": 0.0,
+          "vector_score": null
+        }
+      ],
+      "unit": "normalized_displacement",
+      "vector_agreement_score": null,
+      "envelope_score": 100.0,
+      "score": 100.0,
+      "score_before_phase_comparison": 96.37451227411215
+    },
+    "trajectory_path_fit": {
+      "score": 84.91816629541535,
+      "landmark_scores": {
+        "wrist": 96.68,
+        "thumb_tip": 85.58,
+        "index_tip": 85.04,
+        "middle_tip": 83.12,
+        "ring_tip": 83.66,
+        "pinky_tip": 83.64
+      },
+      "score_before_motion_comparison": 96.37451227411215
     }
   },
   "replay": [
     {
-      "source": "testing/hello_test_output/gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1.landmarks.json",
-      "source_video": "dataset/popsign/hello_test/gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1.mp4",
-      "clip_id": "gtsignstudy4a.8031-hello-2023_01_25_18_45_25.698-1",
+      "source": "testing/hello_test/hello_test_output/tuyen_hello.landmarks.json",
+      "source_video": "dataset/raw/test/hello_test/tuyen_hello.mp4",
+      "clip_id": "tuyen_hello",
       "scenario": "video_dimensions",
       "error_detection": {
         "components": {
           "handshape": {
-            "score": null,
-            "deviations": [],
-            "status": "insufficient_data",
-            "status_label": "Không đủ dữ liệu để kết luận"
+            "score": 55.0,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_to_middle_mcp__handshape_median__median",
+                "reference": 0.5218,
+                "actual": 0.0892,
+                "delta": -0.4326,
+                "unit": "native_ratio",
+                "z_score": -1.66,
+                "geometric_threshold": 0.2608,
+                "threshold_margin": 0.1718,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "threshold_signer_count": 15,
+                "severe_threshold": 0.3339,
+                "direction": "lower",
+                "severity": "major",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "native_ratio"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "status": "possible_error",
+                "core_penalty": 38.1
+              },
+              {
+                "feature": "dominant_thumb_to_pinky_mcp__handshape_median__median",
+                "reference": 0.8563,
+                "actual": 0.327,
+                "delta": -0.5293,
+                "unit": "native_ratio",
+                "z_score": -2.29,
+                "geometric_threshold": 0.2308,
+                "threshold_margin": 0.2984,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "threshold_signer_count": 15,
+                "severe_threshold": 0.3278,
+                "direction": "lower",
+                "severity": "major",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "native_ratio"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "status": "possible_error"
+              },
+              {
+                "feature": "dominant_thumb_ip_x_local",
+                "time_step": 3,
+                "reference": 0.4892,
+                "actual": 0.1514,
+                "delta": -0.3378,
+                "unit": "normalized",
+                "z_score": -3.05,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 0.8979,
+                "sustained_error_rate": 0.0938,
+                "status": "needs_review"
+              },
+              {
+                "feature": "dominant_thumb_mcp_x_local",
+                "time_step": 3,
+                "reference": 0.5091,
+                "actual": 0.3136,
+                "delta": -0.1955,
+                "unit": "normalized",
+                "z_score": -2.63,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.0604,
+                "status": "needs_review"
+              },
+              {
+                "feature": "dominant_thumb_tip_x_local",
+                "time_step": 3,
+                "reference": 0.4074,
+                "actual": -0.0555,
+                "delta": -0.463,
+                "unit": "normalized",
+                "z_score": -2.73,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.0488,
+                "status": "needs_review"
+              }
+            ],
+            "status": "possible_error",
+            "status_label": "Có thể sai (cần sửa)",
+            "fit_confidence": "medium",
+            "review_reasons": [
+              "needs_review"
+            ],
+            "confirmed_features": [
+              "dominant_thumb_to_middle_mcp__handshape_median__median",
+              "dominant_thumb_to_pinky_mcp__handshape_median__median"
+            ],
+            "legacy_score": 78.6,
+            "template_fit_score": 93.1,
+            "core_penalty": 38.1,
+            "error_threshold_reliable": false,
+            "score_calibration_mode": "unreliable_p90_capped",
+            "calibration_signer_count": 16,
+            "scoring_metrics": {
+              "rmse": 0.853083741891614,
+              "outlier_rate": 0.0453125,
+              "p95_abs_z": 1.9249079682429395,
+              "max_abs_z": 3.3666905949597585,
+              "extreme_rate": 0.0036458333333333334,
+              "tracking_coverage": 1.0,
+              "score_metric": "range_normalized_curvature_and_z_other_features",
+              "index_curvature_diagnostic": {
+                "time_step": 31,
+                "z_score": -0.52,
+                "normalized_distance": 0.1402,
+                "max_abs_z_score": 0.52,
+                "max_normalized_distance": 0.1402,
+                "reference": 1.2862,
+                "actual": 1.0058
+              }
+            },
+            "family_confidence": {
+              "handshape": 0.5
+            }
           },
           "orientation": {
-            "score": 100.0,
+            "score": 82.6,
             "deviations": [],
+            "status": "different_but_acceptable",
+            "status_label": "Khác template nhưng có thể chấp nhận",
+            "fit_confidence": "medium",
+            "review_reasons": [
+              "high_outlier_rate"
+            ],
+            "legacy_score": 68.4,
+            "template_fit_score": 82.6,
+            "core_penalty": 0.0,
+            "error_threshold_reliable": false,
+            "score_calibration_mode": "unreliable_p90_capped",
+            "calibration_signer_count": 16,
+            "scoring_metrics": {
+              "rmse": 1.5477636982606164,
+              "outlier_rate": 0.2916666666666667,
+              "p95_abs_z": 2.526541903944664,
+              "max_abs_z": 3.9428690208728003,
+              "extreme_rate": 0.010416666666666666,
+              "tracking_coverage": 1.0,
+              "score_metric": "z"
+            }
+          },
+          "location": {
+            "score": 88.5,
+            "deviations": [
+              {
+                "feature": "pose_left_elbow_x",
+                "time_step": 31,
+                "reference": 0.8346,
+                "actual": 1.2404,
+                "delta": 0.4057,
+                "unit": "normalized",
+                "z_score": 4.63,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 3.1474,
+                "status": "needs_review"
+              },
+              {
+                "feature": "pose_right_wrist_x",
+                "time_step": 2,
+                "reference": -0.7481,
+                "actual": -1.4442,
+                "delta": -0.6961,
+                "unit": "normalized",
+                "z_score": -3.82,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 1.2675,
+                "status": "needs_review"
+              },
+              {
+                "feature": "pose_right_elbow_y",
+                "time_step": 19,
+                "reference": 0.5714,
+                "actual": 0.3412,
+                "delta": -0.2302,
+                "unit": "normalized",
+                "z_score": -3.29,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 0.3988,
+                "status": "needs_review"
+              },
+              {
+                "feature": "pose_right_elbow_x",
+                "time_step": 0,
+                "reference": -0.6962,
+                "actual": -1.0178,
+                "delta": -0.3216,
+                "unit": "normalized",
+                "z_score": -3.11,
+                "direction": "lower",
+                "severity": "moderate",
+                "contribution": 0.298,
+                "status": "needs_review"
+              },
+              {
+                "feature": "dominant_wrist_eyes_x",
+                "time_step": 7,
+                "reference": -0.4926,
+                "actual": -0.769,
+                "delta": -0.2764,
+                "unit": "normalized",
+                "z_score": -2.5,
+                "direction": "lower",
+                "severity": "minor",
+                "contribution": 0.0596,
+                "status": "needs_review"
+              }
+            ],
             "status": "different_but_acceptable",
             "status_label": "Khác template nhưng có thể chấp nhận",
             "fit_confidence": "medium",
             "review_reasons": [
               "needs_review"
             ],
-            "legacy_score": 79.4,
-            "template_fit_score": 100.0,
+            "legacy_score": 80.4,
+            "template_fit_score": 88.5,
             "core_penalty": 0.0,
             "error_threshold_reliable": false,
             "score_calibration_mode": "unreliable_p90_capped",
             "calibration_signer_count": 16,
             "scoring_metrics": {
-              "rmse": 0.31827610408867774,
-              "outlier_rate": 0.0,
+              "rmse": 0.8829165664785749,
+              "outlier_rate": 0.03633928571428571,
+              "p95_abs_z": 1.70287291283883,
+              "max_abs_z": 4.633646602797018,
+              "extreme_rate": 0.005335365853658537,
               "tracking_coverage": 1.0,
               "score_metric": "z"
             }
           },
-          "location": {
-            "score": null,
-            "deviations": [],
-            "status": "insufficient_data",
-            "status_label": "Không đủ dữ liệu để kết luận"
-          },
           "trajectory": {
-            "score": null,
-            "deviations": [],
-            "status": "insufficient_data",
-            "status_label": "Không đủ dữ liệu để kết luận"
-          },
-          "movement": {
-            "score": null,
-            "deviations": [],
-            "status": "insufficient_data",
-            "status_label": "Không đủ dữ liệu để kết luận"
-          },
-          "duration": {
-            "score": 100.0,
-            "deviations": [],
-            "status": "ok",
-            "status_label": "OK",
-            "legacy_score": 99.7,
-            "template_fit_score": 100.0,
+            "score": 10.0,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_tip_x",
+                "time_step": 18,
+                "reference": 0.0748,
+                "actual": 0.49,
+                "delta": 0.4152,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.1,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x"
+                ],
+                "direction": "higher",
+                "severity": "major",
+                "geometric_threshold": 0.2802,
+                "threshold_margin": 0.135,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 14,
+                "severe_threshold": 0.2916,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 9,
+                "required_query_span": 2,
+                "observed_query_span": 7.0,
+                "status": "possible_error",
+                "core_penalty": 74.9
+              },
+              {
+                "feature": "dominant_index_tip_x",
+                "time_step": 18,
+                "reference": 0.1728,
+                "actual": 0.791,
+                "delta": 0.6182,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.14,
+                "motion_peer_features": [
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "direction": "higher",
+                "severity": "major",
+                "geometric_threshold": 0.3972,
+                "threshold_margin": 0.221,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 14,
+                "severe_threshold": 0.4876,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 9,
+                "required_query_span": 2,
+                "observed_query_span": 7.0,
+                "status": "possible_error"
+              },
+              {
+                "feature": "dominant_middle_tip_x",
+                "time_step": 18,
+                "reference": 0.1768,
+                "actual": 0.8764,
+                "delta": 0.6996,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.27,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "direction": "higher",
+                "severity": "major",
+                "geometric_threshold": 0.4025,
+                "threshold_margin": 0.2971,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 14,
+                "severe_threshold": 0.4586,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 10,
+                "required_query_span": 2,
+                "observed_query_span": 8.0,
+                "status": "possible_error"
+              },
+              {
+                "feature": "dominant_ring_tip_x",
+                "time_step": 18,
+                "reference": 0.1644,
+                "actual": 0.8414,
+                "delta": 0.677,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.27,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "direction": "higher",
+                "severity": "major",
+                "geometric_threshold": 0.4065,
+                "threshold_margin": 0.2705,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 14,
+                "severe_threshold": 0.463,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 10,
+                "required_query_span": 2,
+                "observed_query_span": 8.0,
+                "status": "possible_error"
+              },
+              {
+                "feature": "dominant_pinky_tip_x",
+                "time_step": 18,
+                "reference": 0.132,
+                "actual": 0.7429,
+                "delta": 0.6109,
+                "unit": "normalized_displacement_from_start",
+                "z_score": 2.32,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "direction": "higher",
+                "severity": "major",
+                "geometric_threshold": 0.4144,
+                "threshold_margin": 0.1964,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 14,
+                "severe_threshold": 0.4314,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 9,
+                "required_query_span": 2,
+                "observed_query_span": 7.0,
+                "status": "possible_error"
+              }
+            ],
+            "status": "possible_error",
+            "status_label": "Có thể sai (cần sửa)",
+            "fit_confidence": "medium",
+            "review_reasons": [
+              "needs_review",
+              "motion_agreement_below_positive_p10"
+            ],
+            "wrist_phase_fit": {
+              "phase": 1,
+              "reference_xy": [
+                -0.05553022027015686,
+                -0.0653737485408783
+              ],
+              "actual_xy": [
+                0.07103320956230164,
+                -0.0291377326939255
+              ],
+              "distance": 0.1316485875937006,
+              "positive_radius": 0.20210873538178442,
+              "applied_tolerance": 0.20210873538178442,
+              "direction_reliable": false,
+              "signer_count": 15,
+              "unmatched_motion": 0.0,
+              "vector_score": null,
+              "phase_count": 3,
+              "phases": [
+                {
+                  "phase": 1,
+                  "reference_xy": [
+                    -0.05553022027015686,
+                    -0.0653737485408783
+                  ],
+                  "actual_xy": [
+                    0.07103320956230164,
+                    -0.0291377326939255
+                  ],
+                  "distance": 0.1316485875937006,
+                  "positive_radius": 0.20210873538178442,
+                  "applied_tolerance": 0.20210873538178442,
+                  "direction_reliable": false,
+                  "signer_count": 15,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                },
+                {
+                  "phase": 2,
+                  "reference_xy": [
+                    0.0666290670633316,
+                    0.047097302973270416
+                  ],
+                  "actual_xy": [
+                    -0.0002905428409576416,
+                    0.012676514335907996
+                  ],
+                  "distance": 0.07525307223070846,
+                  "positive_radius": 0.22069874701937106,
+                  "applied_tolerance": 0.22069874701937106,
+                  "direction_reliable": false,
+                  "signer_count": 14,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                },
+                {
+                  "phase": 3,
+                  "reference_xy": [
+                    0.028132006525993347,
+                    0.03567907679826021
+                  ],
+                  "actual_xy": [
+                    -0.005949884653091431,
+                    0.011780721717514098
+                  ],
+                  "distance": 0.04162579346881451,
+                  "positive_radius": 0.1336096273300585,
+                  "applied_tolerance": 0.1336096273300585,
+                  "direction_reliable": false,
+                  "signer_count": 12,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                }
+              ],
+              "unit": "normalized_displacement",
+              "vector_agreement_score": null,
+              "envelope_score": 100.0,
+              "score": 100.0,
+              "score_before_phase_comparison": 96.37451227411215
+            },
+            "trajectory_path_fit": {
+              "score": 84.91816629541535,
+              "landmark_scores": {
+                "wrist": 96.68,
+                "thumb_tip": 85.58,
+                "index_tip": 85.04,
+                "middle_tip": 83.12,
+                "ring_tip": 83.66,
+                "pinky_tip": 83.64
+              },
+              "score_before_motion_comparison": 96.37451227411215
+            },
+            "confirmed_features": [
+              "dominant_index_tip_x",
+              "dominant_middle_tip_x",
+              "dominant_pinky_tip_x",
+              "dominant_ring_tip_x",
+              "dominant_thumb_tip_x"
+            ],
+            "comparison": "band_constrained_dtw_and_unwarped_wrist_phases",
+            "alignment_diagnostics": {
+              "alignment": "dtw_band_constrained",
+              "band_ratio": 0.2,
+              "constrained_dtw_distance": 0.5424
+            },
+            "legacy_score": 73.0,
+            "template_fit_score": 84.9,
+            "core_penalty": 74.9,
             "error_threshold_reliable": false,
             "score_calibration_mode": "unreliable_p90_capped",
             "calibration_signer_count": 16,
             "scoring_metrics": {
-              "rmse": 0.010947657575604702,
+              "rmse": 1.079926579995932,
+              "outlier_rate": 0.0625,
+              "p95_abs_z": 2.071198258719579,
+              "max_abs_z": 2.3333032898194848,
+              "extreme_rate": 0.0,
+              "tracking_coverage": 1.0,
+              "score_metric": "z",
+              "motion_agreement_score": 84.91816629541535
+            },
+            "family_confidence": {
+              "spatial": 0.5
+            }
+          },
+          "movement": {
+            "score": 88.7,
+            "deviations": [
+              {
+                "feature": "velocity_dominant_pinky_tip_x",
+                "time_step": 26,
+                "reference": -0.2767,
+                "actual": -4.4057,
+                "delta": -4.129,
+                "unit": "normalized_per_second",
+                "z_score": -1.54,
+                "motion_peer_features": [
+                  "velocity_dominant_ring_tip_x"
+                ],
+                "direction": "lower",
+                "severity": "minor",
+                "geometric_threshold": 3.2602,
+                "threshold_margin": 0.8687,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized_per_second"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 13,
+                "severe_threshold": 6.6654,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 7,
+                "required_query_span": 2,
+                "observed_query_span": 6.0,
+                "status": "possible_error",
+                "core_penalty": 5.51
+              },
+              {
+                "feature": "velocity_dominant_ring_tip_x",
+                "time_step": 26,
+                "reference": -0.5184,
+                "actual": -5.1503,
+                "delta": -4.6318,
+                "unit": "normalized_per_second",
+                "z_score": -1.42,
+                "motion_peer_features": [
+                  "velocity_dominant_pinky_tip_x"
+                ],
+                "direction": "lower",
+                "severity": "minor",
+                "geometric_threshold": 3.6732,
+                "threshold_margin": 0.9587,
+                "threshold_source": "signer_loo_positive_residual_percentiles",
+                "measurement_layers": {
+                  "scale": {
+                    "reference": "nearest_body_reference",
+                    "unit": "normalized_per_second"
+                  },
+                  "threshold": {
+                    "source": "signer_loo_positive_residual_percentiles"
+                  },
+                  "anchor": {
+                    "strategy": "nearest_body_part_class"
+                  }
+                },
+                "threshold_signer_count": 13,
+                "severe_threshold": 7.6115,
+                "required_consecutive_frames": 3,
+                "observed_consecutive_frames": 7,
+                "required_query_span": 2,
+                "observed_query_span": 6.0,
+                "status": "possible_error"
+              },
+              {
+                "feature": "velocity_pose_left_elbow_x",
+                "time_step": 23,
+                "reference": -0.1518,
+                "actual": 2.3581,
+                "delta": 2.51,
+                "unit": "normalized_per_second",
+                "z_score": 3.68,
+                "direction": "higher",
+                "severity": "moderate",
+                "contribution": 0.0631,
+                "status": "needs_review"
+              }
+            ],
+            "status": "possible_error",
+            "status_label": "Có thể sai (cần sửa)",
+            "fit_confidence": "medium",
+            "review_reasons": [
+              "needs_review"
+            ],
+            "wrist_phase_fit": {
+              "phase": 2,
+              "reference_xy": [
+                0.29179870508067457,
+                0.20038966591020363
+              ],
+              "actual_xy": [
+                -0.0008214807608310414,
+                0.03584157367988804
+              ],
+              "distance": 0.3357121502396863,
+              "positive_radius": 0.8982689689148058,
+              "applied_tolerance": 0.8982689689148058,
+              "direction_reliable": false,
+              "signer_count": 14,
+              "unmatched_motion": 0.0,
+              "vector_score": null,
+              "phase_count": 3,
+              "phases": [
+                {
+                  "phase": 1,
+                  "reference_xy": [
+                    -0.34944383670454443,
+                    -0.33042166382074356
+                  ],
+                  "actual_xy": [
+                    0.20083928016666425,
+                    -0.08238401863010311
+                  ],
+                  "distance": 0.6036010123792126,
+                  "positive_radius": 1.34383871005464,
+                  "applied_tolerance": 1.34383871005464,
+                  "direction_reliable": false,
+                  "signer_count": 15,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                },
+                {
+                  "phase": 2,
+                  "reference_xy": [
+                    0.29179870508067457,
+                    0.20038966591020363
+                  ],
+                  "actual_xy": [
+                    -0.0008214807608310414,
+                    0.03584157367988804
+                  ],
+                  "distance": 0.3357121502396863,
+                  "positive_radius": 0.8982689689148058,
+                  "applied_tolerance": 0.8982689689148058,
+                  "direction_reliable": false,
+                  "signer_count": 14,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                },
+                {
+                  "phase": 3,
+                  "reference_xy": [
+                    0.17130500758430073,
+                    0.17722593006892118
+                  ],
+                  "actual_xy": [
+                    -0.016822702481907197,
+                    0.03330880983934883
+                  ],
+                  "distance": 0.23686319424918761,
+                  "positive_radius": 1.0471629627381522,
+                  "applied_tolerance": 1.0471629627381522,
+                  "direction_reliable": false,
+                  "signer_count": 12,
+                  "unmatched_motion": 0.0,
+                  "vector_score": null
+                }
+              ],
+              "unit": "normalized_displacement_per_second",
+              "vector_agreement_score": null,
+              "envelope_score": 100.0,
+              "score": 100.0,
+              "score_before_phase_comparison": 95.17933289262174
+            },
+            "movement_velocity_fit": {
+              "score": 94.16352505113193,
+              "landmark_scores": {
+                "wrist": 94.59,
+                "thumb_tip": 87.78,
+                "index_tip": 95.1,
+                "middle_tip": 94.19,
+                "ring_tip": 96.46,
+                "pinky_tip": 94.47
+              },
+              "score_before_motion_comparison": 95.17933289262174
+            },
+            "confirmed_features": [
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_ring_tip_x"
+            ],
+            "legacy_score": 84.2,
+            "template_fit_score": 94.2,
+            "core_penalty": 5.51,
+            "error_threshold_reliable": false,
+            "score_calibration_mode": "unreliable_p90_capped",
+            "calibration_signer_count": 16,
+            "scoring_metrics": {
+              "rmse": 0.7271445010378873,
+              "outlier_rate": 0.01027479091995221,
+              "p95_abs_z": 1.1977371549583145,
+              "max_abs_z": 3.68276534315281,
+              "extreme_rate": 0.0008960573476702509,
+              "tracking_coverage": 0.96875,
+              "score_metric": "z",
+              "motion_agreement_score": 94.16352505113193
+            },
+            "family_confidence": {
+              "timing": 0.5
+            }
+          },
+          "duration": {
+            "score": 97.5,
+            "deviations": [],
+            "status": "ok",
+            "status_label": "OK",
+            "legacy_score": 82.0,
+            "template_fit_score": 97.5,
+            "error_threshold_reliable": false,
+            "score_calibration_mode": "unreliable_p90_capped",
+            "calibration_signer_count": 16,
+            "scoring_metrics": {
+              "rmse": 0.7182527937819148,
               "outlier_rate": 0.0
             }
           }
         },
-        "status": "insufficient_data",
-        "status_label": "Không đủ dữ liệu để kết luận",
+        "status": "possible_error",
+        "status_label": "Có thể sai (cần sửa)",
         "handedness": {
           "input": "left",
           "template_counts": {
@@ -22044,22 +22899,734 @@
         },
         "review_candidates": [
           {
-            "feature": "other_elbow_angle",
-            "time_step": 0,
-            "reference": 0.1265,
-            "actual": 0.9463,
-            "delta": 0.8198,
-            "unit": "normalized",
-            "z_score": 6.29,
+            "feature": "dominant_middle_pip_mouth__face_distance__median_distance",
+            "reference": 3.5389,
+            "actual": 1.7219,
+            "delta": -1.817,
+            "unit": "face_heights",
+            "z_score": -1.28,
+            "geometric_threshold": 1.4174,
+            "threshold_margin": 0.3996,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 15,
+            "severe_threshold": 1.8021,
+            "direction": "lower",
+            "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_face_height",
+                "unit": "face_heights"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "location",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_middle_dip_nose__face_distance__median_distance",
+            "reference": 3.4542,
+            "actual": 1.426,
+            "delta": -2.0282,
+            "unit": "face_heights",
+            "z_score": -1.16,
+            "geometric_threshold": 1.7435,
+            "threshold_margin": 0.2847,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 15,
+            "severe_threshold": 1.9924,
+            "direction": "lower",
+            "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_face_height",
+                "unit": "face_heights"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "location",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_ring_dip_nose__face_distance__median_distance",
+            "reference": 3.7137,
+            "actual": 1.7627,
+            "delta": -1.951,
+            "unit": "face_heights",
+            "z_score": -1.07,
+            "geometric_threshold": 1.8288,
+            "threshold_margin": 0.1222,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 15,
+            "severe_threshold": 1.945,
+            "direction": "lower",
+            "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_face_height",
+                "unit": "face_heights"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "location",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_ring_dip_mouth__face_distance__median_distance",
+            "reference": 3.899,
+            "actual": 1.769,
+            "delta": -2.13,
+            "unit": "face_heights",
+            "z_score": -1.26,
+            "geometric_threshold": 1.6962,
+            "threshold_margin": 0.4338,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 15,
+            "severe_threshold": 2.1145,
+            "direction": "lower",
+            "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_face_height",
+                "unit": "face_heights"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "location",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_ring_tip_nose__face_distance__median_distance",
+            "reference": 3.7486,
+            "actual": 1.4492,
+            "delta": -2.2995,
+            "unit": "face_heights",
+            "z_score": -1.14,
+            "geometric_threshold": 2.0242,
+            "threshold_margin": 0.2753,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 15,
+            "severe_threshold": 2.255,
+            "direction": "lower",
+            "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_face_height",
+                "unit": "face_heights"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "location",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_wrist__phase_time__early",
+            "reference": 0.1221,
+            "actual": 0.3426,
+            "delta": 0.2205,
+            "unit": "seconds",
+            "z_score": 1.33,
+            "geometric_threshold": 0.166,
+            "threshold_margin": 0.0545,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 14,
+            "severe_threshold": 0.2395,
             "direction": "higher",
             "severity": "major",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "seconds"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "component": "movement",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_elbow_angle__elbow_median__median",
+            "reference": 153.7386,
+            "actual": 178.0229,
+            "delta": 24.2843,
+            "unit": "degrees",
+            "z_score": 1.05,
+            "geometric_threshold": 23.0913,
+            "threshold_margin": 1.193,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "threshold_signer_count": 16,
+            "severe_threshold": 124.8893,
+            "direction": "higher",
+            "severity": "minor",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "degrees"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
             "component": "orientation",
+            "status": "needs_review",
+            "reason": "generated_measurement_pending_validation"
+          },
+          {
+            "feature": "dominant_thumb_ip_x_local",
+            "time_step": 3,
+            "reference": 0.4892,
+            "actual": 0.1514,
+            "delta": -0.3378,
+            "unit": "normalized",
+            "z_score": -3.05,
+            "direction": "lower",
+            "severity": "moderate",
+            "contribution": 0.8979,
+            "sustained_error_rate": 0.0938,
+            "status": "needs_review",
+            "component": "handshape",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "dominant_thumb_mcp_x_local",
+            "time_step": 3,
+            "reference": 0.5091,
+            "actual": 0.3136,
+            "delta": -0.1955,
+            "unit": "normalized",
+            "z_score": -2.63,
+            "direction": "lower",
+            "severity": "minor",
+            "contribution": 0.0604,
+            "status": "needs_review",
+            "component": "handshape",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "dominant_thumb_tip_x_local",
+            "time_step": 3,
+            "reference": 0.4074,
+            "actual": -0.0555,
+            "delta": -0.463,
+            "unit": "normalized",
+            "z_score": -2.73,
+            "direction": "lower",
+            "severity": "minor",
+            "contribution": 0.0488,
+            "status": "needs_review",
+            "component": "handshape",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "dominant_index_curvature",
+            "time_step": 31,
+            "reference": 1.2862,
+            "actual": 1.0058,
+            "delta": -0.2804,
+            "unit": "normalized",
+            "z_score": -0.52,
+            "normalized_distance": 0.1402,
+            "direction": "lower",
+            "severity": "moderate",
+            "geometric_threshold": 0.1084,
+            "threshold_margin": 0.172,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "native_ratio"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 0.5288,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 1,
+            "required_query_span": 2,
+            "observed_query_span": 0.0,
+            "component": "handshape",
             "reason": "geometric_threshold_exceeded_without_sufficient_support",
             "status": "needs_review"
+          },
+          {
+            "feature": "dominant_ring_curvature",
+            "time_step": 31,
+            "reference": 1.473,
+            "actual": 1.0004,
+            "delta": -0.4726,
+            "unit": "normalized",
+            "z_score": -0.69,
+            "normalized_distance": 0.2363,
+            "direction": "lower",
+            "severity": "minor",
+            "geometric_threshold": 0.3515,
+            "threshold_margin": 0.1211,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "native_ratio"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 1.7615,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 1,
+            "required_query_span": 2,
+            "observed_query_span": 0.0,
+            "component": "handshape",
+            "reason": "geometric_threshold_exceeded_without_sufficient_support",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_pinky_curvature",
+            "time_step": 31,
+            "reference": 1.4195,
+            "actual": 1.0001,
+            "delta": -0.4194,
+            "unit": "normalized",
+            "z_score": -0.68,
+            "normalized_distance": 0.2097,
+            "direction": "lower",
+            "severity": "minor",
+            "geometric_threshold": 0.3013,
+            "threshold_margin": 0.1181,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "native_ratio"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 1.7409,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 3,
+            "required_query_span": 2,
+            "observed_query_span": 5.0,
+            "reason": "geometric_candidate_pending_corroboration",
+            "component": "handshape",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_thumb_to_index_mcp",
+            "time_step": 30,
+            "reference": 0.7173,
+            "actual": 0.2341,
+            "delta": -0.4832,
+            "unit": "normalized",
+            "z_score": -0.99,
+            "direction": "lower",
+            "severity": "major",
+            "geometric_threshold": 0.3511,
+            "threshold_margin": 0.1321,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "palm_sizes"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 0.5155,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 4,
+            "required_query_span": 4.524,
+            "observed_query_span": 6.0,
+            "reason": "geometric_candidate_pending_corroboration",
+            "component": "handshape",
+            "status": "needs_review"
+          },
+          {
+            "feature": "pose_left_elbow_x",
+            "time_step": 31,
+            "reference": 0.8346,
+            "actual": 1.2404,
+            "delta": 0.4057,
+            "unit": "normalized",
+            "z_score": 4.63,
+            "direction": "higher",
+            "severity": "moderate",
+            "contribution": 3.1474,
+            "status": "needs_review",
+            "component": "location",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "pose_right_wrist_x",
+            "time_step": 2,
+            "reference": -0.7481,
+            "actual": -1.4442,
+            "delta": -0.6961,
+            "unit": "normalized",
+            "z_score": -3.82,
+            "direction": "lower",
+            "severity": "moderate",
+            "contribution": 1.2675,
+            "status": "needs_review",
+            "component": "location",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "pose_right_elbow_y",
+            "time_step": 19,
+            "reference": 0.5714,
+            "actual": 0.3412,
+            "delta": -0.2302,
+            "unit": "normalized",
+            "z_score": -3.29,
+            "direction": "higher",
+            "severity": "moderate",
+            "contribution": 0.3988,
+            "status": "needs_review",
+            "component": "location",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "pose_right_elbow_x",
+            "time_step": 0,
+            "reference": -0.6962,
+            "actual": -1.0178,
+            "delta": -0.3216,
+            "unit": "normalized",
+            "z_score": -3.11,
+            "direction": "lower",
+            "severity": "moderate",
+            "contribution": 0.298,
+            "status": "needs_review",
+            "component": "location",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "dominant_wrist_eyes_x",
+            "time_step": 7,
+            "reference": -0.4926,
+            "actual": -0.769,
+            "delta": -0.2764,
+            "unit": "normalized",
+            "z_score": -2.5,
+            "direction": "lower",
+            "severity": "minor",
+            "contribution": 0.0596,
+            "status": "needs_review",
+            "component": "location",
+            "reason": "did_not_meet_geometric_error_rule"
+          },
+          {
+            "feature": "dominant_middle_tip_x",
+            "time_step": 28,
+            "reference": 0.6099,
+            "actual": 0.1266,
+            "delta": -0.4833,
+            "unit": "normalized",
+            "z_score": -1.18,
+            "direction": "lower",
+            "severity": "minor",
+            "geometric_threshold": 0.4676,
+            "threshold_margin": 0.0157,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "normalized"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 0.5323,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 1,
+            "required_query_span": 2,
+            "observed_query_span": 0.0,
+            "component": "location",
+            "reason": "geometric_threshold_exceeded_without_sufficient_support",
+            "status": "needs_review"
+          },
+          {
+            "feature": "dominant_wrist_y",
+            "time_step": 12,
+            "reference": -0.2458,
+            "actual": 0.0253,
+            "delta": 0.2711,
+            "unit": "normalized_displacement_from_start",
+            "z_score": 1.82,
+            "direction": "lower",
+            "severity": "major",
+            "geometric_threshold": 0.2223,
+            "threshold_margin": 0.0488,
+            "threshold_source": "signer_loo_positive_residual_percentiles",
+            "measurement_layers": {
+              "scale": {
+                "reference": "nearest_body_reference",
+                "unit": "normalized"
+              },
+              "threshold": {
+                "source": "signer_loo_positive_residual_percentiles"
+              },
+              "anchor": {
+                "strategy": "nearest_body_part_class"
+              }
+            },
+            "threshold_signer_count": 14,
+            "severe_threshold": 0.27,
+            "required_consecutive_frames": 3,
+            "observed_consecutive_frames": 10,
+            "required_query_span": 2,
+            "observed_query_span": 4.0,
+            "semantic_anchor": {
+              "observed": "shoulder",
+              "template": "shoulder",
+              "changed": false
+            },
+            "reason": "geometric_candidate_pending_corroboration",
+            "component": "trajectory",
+            "status": "needs_review"
+          },
+          {
+            "feature": "velocity_pose_left_elbow_x",
+            "time_step": 23,
+            "reference": -0.1518,
+            "actual": 2.3581,
+            "delta": 2.51,
+            "unit": "normalized_per_second",
+            "z_score": 3.68,
+            "direction": "higher",
+            "severity": "moderate",
+            "contribution": 0.0631,
+            "status": "needs_review",
+            "component": "movement",
+            "reason": "did_not_meet_geometric_error_rule"
           }
         ],
-        "errors": [],
-        "dtw_distance": 0.6535,
+        "errors": [
+          {
+            "body_part": "hand",
+            "dimension": "thumb_configuration",
+            "direction": "closer",
+            "measurement_type": "handshape",
+            "severity": "major",
+            "evidence_features": [
+              "dominant_thumb_to_middle_mcp__handshape_median__median",
+              "dominant_thumb_to_pinky_mcp__handshape_median__median"
+            ],
+            "confidence": 0.5,
+            "confidence_basis": "coincident_cross_measurement_support_pending_external_validation",
+            "calibration_reliable": false,
+            "status": "possible_error",
+            "feedback_vi": "Thử mở ngón cái ra thêm như trong mẫu."
+          },
+          {
+            "body_part": "hand",
+            "dimension": "horizontal",
+            "direction": "more_leftward",
+            "measurement_type": "movement_velocity",
+            "severity": "minor",
+            "evidence_features": [
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_ring_tip_x"
+            ],
+            "confidence": 0.5,
+            "confidence_basis": "coincident_same_direction_motion_landmarks",
+            "calibration_reliable": false,
+            "status": "possible_error",
+            "observations": [
+              {
+                "feature": "velocity_dominant_pinky_tip_x",
+                "time_step": 26,
+                "reference": -0.2767,
+                "actual": -4.4057,
+                "unit": "normalized_per_second",
+                "geometric_threshold": 3.2602,
+                "motion_peer_features": [
+                  "velocity_dominant_ring_tip_x"
+                ],
+                "observed_consecutive_frames": 7,
+                "required_consecutive_frames": 3
+              },
+              {
+                "feature": "velocity_dominant_ring_tip_x",
+                "time_step": 26,
+                "reference": -0.5184,
+                "actual": -5.1503,
+                "unit": "normalized_per_second",
+                "geometric_threshold": 3.6732,
+                "motion_peer_features": [
+                  "velocity_dominant_pinky_tip_x"
+                ],
+                "observed_consecutive_frames": 7,
+                "required_consecutive_frames": 3
+              }
+            ],
+            "feedback_vi": "Vận tốc theo trục ngang của tay lệch mẫu ở bước 26. Giá trị đo được -5.1503, mẫu -0.5184."
+          },
+          {
+            "body_part": "hand",
+            "dimension": "horizontal",
+            "direction": "right",
+            "measurement_type": "trajectory",
+            "severity": "major",
+            "evidence_features": [
+              "dominant_index_tip_x",
+              "dominant_middle_tip_x",
+              "dominant_pinky_tip_x",
+              "dominant_ring_tip_x",
+              "dominant_thumb_tip_x"
+            ],
+            "confidence": 0.5,
+            "confidence_basis": "coincident_same_direction_motion_landmarks",
+            "calibration_reliable": false,
+            "status": "possible_error",
+            "observations": [
+              {
+                "feature": "dominant_thumb_tip_x",
+                "time_step": 18,
+                "reference": 0.0748,
+                "actual": 0.49,
+                "unit": "normalized_displacement_from_start",
+                "geometric_threshold": 0.2802,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x"
+                ],
+                "observed_consecutive_frames": 9,
+                "required_consecutive_frames": 3
+              },
+              {
+                "feature": "dominant_index_tip_x",
+                "time_step": 18,
+                "reference": 0.1728,
+                "actual": 0.791,
+                "unit": "normalized_displacement_from_start",
+                "geometric_threshold": 0.3972,
+                "motion_peer_features": [
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "observed_consecutive_frames": 9,
+                "required_consecutive_frames": 3
+              },
+              {
+                "feature": "dominant_middle_tip_x",
+                "time_step": 18,
+                "reference": 0.1768,
+                "actual": 0.8764,
+                "unit": "normalized_displacement_from_start",
+                "geometric_threshold": 0.4025,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "observed_consecutive_frames": 10,
+                "required_consecutive_frames": 3
+              },
+              {
+                "feature": "dominant_ring_tip_x",
+                "time_step": 18,
+                "reference": 0.1644,
+                "actual": 0.8414,
+                "unit": "normalized_displacement_from_start",
+                "geometric_threshold": 0.4065,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_pinky_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "observed_consecutive_frames": 10,
+                "required_consecutive_frames": 3
+              },
+              {
+                "feature": "dominant_pinky_tip_x",
+                "time_step": 18,
+                "reference": 0.132,
+                "actual": 0.7429,
+                "unit": "normalized_displacement_from_start",
+                "geometric_threshold": 0.4144,
+                "motion_peer_features": [
+                  "dominant_index_tip_x",
+                  "dominant_middle_tip_x",
+                  "dominant_ring_tip_x",
+                  "dominant_thumb_tip_x"
+                ],
+                "observed_consecutive_frames": 9,
+                "required_consecutive_frames": 3
+              }
+            ],
+            "feedback_vi": "Độ dịch chuyển theo trục ngang của tay lệch mẫu ở bước 18. Giá trị đo được 0.8764, mẫu 0.1768."
+          }
+        ],
+        "dtw_distance": 0.5424,
         "required_components": [
           "handshape",
           "orientation",
@@ -22068,244 +23635,25 @@
           "movement",
           "duration"
         ],
-        "missing_required_components": [
-          {
-            "component": "handshape",
-            "reason": "insufficient_input_coverage",
-            "minimum_coverage": 0.8,
-            "coverage": 0.6667,
-            "missing_features": [
-              "dominant_wrist_x_local",
-              "dominant_wrist_y_local",
-              "dominant_thumb_cmc_x_local",
-              "dominant_thumb_cmc_y_local",
-              "dominant_thumb_mcp_x_local",
-              "dominant_thumb_mcp_y_local",
-              "dominant_thumb_ip_x_local",
-              "dominant_thumb_ip_y_local",
-              "dominant_thumb_tip_x_local",
-              "dominant_thumb_tip_y_local",
-              "dominant_index_mcp_x_local",
-              "dominant_index_mcp_y_local",
-              "dominant_index_pip_x_local",
-              "dominant_index_pip_y_local",
-              "dominant_index_dip_x_local",
-              "dominant_index_dip_y_local",
-              "dominant_index_tip_x_local",
-              "dominant_index_tip_y_local",
-              "dominant_middle_mcp_x_local",
-              "dominant_middle_mcp_y_local",
-              "dominant_middle_pip_x_local",
-              "dominant_middle_pip_y_local",
-              "dominant_middle_dip_x_local",
-              "dominant_middle_dip_y_local",
-              "dominant_middle_tip_x_local",
-              "dominant_middle_tip_y_local",
-              "dominant_ring_mcp_x_local",
-              "dominant_ring_mcp_y_local",
-              "dominant_ring_pip_x_local",
-              "dominant_ring_pip_y_local",
-              "dominant_ring_dip_x_local",
-              "dominant_ring_dip_y_local",
-              "dominant_ring_tip_x_local",
-              "dominant_ring_tip_y_local",
-              "dominant_pinky_mcp_x_local",
-              "dominant_pinky_mcp_y_local",
-              "dominant_pinky_pip_x_local",
-              "dominant_pinky_pip_y_local",
-              "dominant_pinky_dip_x_local",
-              "dominant_pinky_dip_y_local",
-              "dominant_pinky_tip_x_local",
-              "dominant_pinky_tip_y_local",
-              "dominant_thumb_curvature",
-              "dominant_index_curvature",
-              "dominant_middle_curvature",
-              "dominant_ring_curvature",
-              "dominant_pinky_curvature",
-              "dominant_thumb_to_index_mcp",
-              "dominant_thumb_to_middle_mcp",
-              "dominant_thumb_to_pinky_mcp",
-              "dominant_thumb_x_local",
-              "dominant_thumb_y_local",
-              "dominant_index_x_local",
-              "dominant_index_y_local",
-              "dominant_middle_x_local",
-              "dominant_middle_y_local",
-              "dominant_ring_x_local",
-              "dominant_ring_y_local",
-              "dominant_pinky_x_local",
-              "dominant_pinky_y_local"
-            ]
-          },
-          {
-            "component": "location",
-            "reason": "insufficient_input_coverage",
-            "minimum_coverage": 0.8,
-            "coverage": 0.6667,
-            "missing_features": [
-              "dominant_wrist_x",
-              "dominant_wrist_y",
-              "dominant_thumb_cmc_x",
-              "dominant_thumb_cmc_y",
-              "dominant_thumb_mcp_x",
-              "dominant_thumb_mcp_y",
-              "dominant_thumb_ip_x",
-              "dominant_thumb_ip_y",
-              "dominant_thumb_tip_x",
-              "dominant_thumb_tip_y",
-              "dominant_index_mcp_x",
-              "dominant_index_mcp_y",
-              "dominant_index_pip_x",
-              "dominant_index_pip_y",
-              "dominant_index_dip_x",
-              "dominant_index_dip_y",
-              "dominant_index_tip_x",
-              "dominant_index_tip_y",
-              "dominant_middle_mcp_x",
-              "dominant_middle_mcp_y",
-              "dominant_middle_pip_x",
-              "dominant_middle_pip_y",
-              "dominant_middle_dip_x",
-              "dominant_middle_dip_y",
-              "dominant_middle_tip_x",
-              "dominant_middle_tip_y",
-              "dominant_ring_mcp_x",
-              "dominant_ring_mcp_y",
-              "dominant_ring_pip_x",
-              "dominant_ring_pip_y",
-              "dominant_ring_dip_x",
-              "dominant_ring_dip_y",
-              "dominant_ring_tip_x",
-              "dominant_ring_tip_y",
-              "dominant_pinky_mcp_x",
-              "dominant_pinky_mcp_y",
-              "dominant_pinky_pip_x",
-              "dominant_pinky_pip_y",
-              "dominant_pinky_dip_x",
-              "dominant_pinky_dip_y",
-              "dominant_pinky_tip_x",
-              "dominant_pinky_tip_y",
-              "dominant_wrist_forehead_x",
-              "dominant_wrist_forehead_y",
-              "dominant_wrist_nose_x",
-              "dominant_wrist_nose_y",
-              "dominant_wrist_eyes_x",
-              "dominant_wrist_eyes_y",
-              "dominant_wrist_mouth_x",
-              "dominant_wrist_mouth_y",
-              "dominant_wrist_chin_x",
-              "dominant_wrist_chin_y",
-              "dominant_middle_tip_forehead_x",
-              "dominant_middle_tip_forehead_y",
-              "dominant_middle_tip_nose_x",
-              "dominant_middle_tip_nose_y",
-              "dominant_middle_tip_eyes_x",
-              "dominant_middle_tip_eyes_y",
-              "dominant_middle_tip_mouth_x",
-              "dominant_middle_tip_mouth_y",
-              "dominant_middle_tip_chin_x",
-              "dominant_middle_tip_chin_y"
-            ]
-          },
-          {
-            "component": "trajectory",
-            "reason": "insufficient_input_coverage",
-            "minimum_coverage": 0.8,
-            "coverage": 0.6667,
-            "missing_features": [
-              "dominant_wrist_x",
-              "dominant_wrist_y",
-              "dominant_thumb_tip_x",
-              "dominant_thumb_tip_y",
-              "dominant_index_tip_x",
-              "dominant_index_tip_y",
-              "dominant_middle_tip_x",
-              "dominant_middle_tip_y",
-              "dominant_ring_tip_x",
-              "dominant_ring_tip_y",
-              "dominant_pinky_tip_x",
-              "dominant_pinky_tip_y"
-            ]
-          },
-          {
-            "component": "movement",
-            "reason": "insufficient_input_coverage",
-            "minimum_coverage": 0.8,
-            "coverage": 0.5862,
-            "missing_features": [
-              "velocity_dominant_wrist_x",
-              "velocity_dominant_wrist_y",
-              "velocity_dominant_thumb_cmc_x",
-              "velocity_dominant_thumb_cmc_y",
-              "velocity_dominant_thumb_mcp_x",
-              "velocity_dominant_thumb_mcp_y",
-              "velocity_dominant_thumb_ip_x",
-              "velocity_dominant_thumb_ip_y",
-              "velocity_dominant_thumb_tip_x",
-              "velocity_dominant_thumb_tip_y",
-              "velocity_dominant_index_mcp_x",
-              "velocity_dominant_index_mcp_y",
-              "velocity_dominant_index_pip_x",
-              "velocity_dominant_index_pip_y",
-              "velocity_dominant_index_dip_x",
-              "velocity_dominant_index_dip_y",
-              "velocity_dominant_index_tip_x",
-              "velocity_dominant_index_tip_y",
-              "velocity_dominant_middle_mcp_x",
-              "velocity_dominant_middle_mcp_y",
-              "velocity_dominant_middle_pip_x",
-              "velocity_dominant_middle_pip_y",
-              "velocity_dominant_middle_dip_x",
-              "velocity_dominant_middle_dip_y",
-              "velocity_dominant_middle_tip_x",
-              "velocity_dominant_middle_tip_y",
-              "velocity_dominant_ring_mcp_x",
-              "velocity_dominant_ring_mcp_y",
-              "velocity_dominant_ring_pip_x",
-              "velocity_dominant_ring_pip_y",
-              "velocity_dominant_ring_dip_x",
-              "velocity_dominant_ring_dip_y",
-              "velocity_dominant_ring_tip_x",
-              "velocity_dominant_ring_tip_y",
-              "velocity_dominant_pinky_mcp_x",
-              "velocity_dominant_pinky_mcp_y",
-              "velocity_dominant_pinky_pip_x",
-              "velocity_dominant_pinky_pip_y",
-              "velocity_dominant_pinky_dip_x",
-              "velocity_dominant_pinky_dip_y",
-              "velocity_dominant_pinky_tip_x",
-              "velocity_dominant_pinky_tip_y"
-            ]
-          }
-        ],
+        "missing_required_components": [],
         "quality": {
           "coverage": {
-            "dominant_hand_present": 0.667,
+            "dominant_hand_present": 1.0,
             "other_hand_present": 0.0,
             "pose_present": 1.0,
             "lips_present": 1.0,
-            "dominant_local_frame_valid": 0.667,
+            "dominant_local_frame_valid": 1.0,
             "other_local_frame_valid": 0.0,
             "dominant_arm_present": 1.0,
             "other_arm_present": 1.0,
             "both_hands_present": 0.0,
-            "face_anchors_present": 0.667
+            "face_anchors_present": 1.0
           },
           "warnings": [
             {
               "code": "low_tracking_coverage",
-              "feature": "dominant_hand_present",
-              "coverage": 0.667
-            },
-            {
-              "code": "low_tracking_coverage",
               "feature": "other_hand_present",
               "coverage": 0.0
-            },
-            {
-              "code": "low_tracking_coverage",
-              "feature": "dominant_local_frame_valid",
-              "coverage": 0.667
             },
             {
               "code": "low_tracking_coverage",
@@ -22316,18 +23664,13 @@
               "code": "low_tracking_coverage",
               "feature": "both_hands_present",
               "coverage": 0.0
-            },
-            {
-              "code": "low_tracking_coverage",
-              "feature": "face_anchors_present",
-              "coverage": 0.667
             }
           ],
-          "status": "partial",
+          "status": "usable",
           "image_dimensions": {
-            "width": 1080.0,
-            "height": 1920.0,
-            "aspect_ratio": 0.5625,
+            "width": 1280.0,
+            "height": 720.0,
+            "aspect_ratio": 1.7778,
             "assumed": false
           }
         },
@@ -22368,12 +23711,23 @@
           ],
           "error_threshold": "sustained_geometry_with_corroboration_or_reliable_calibration",
           "review_affects_component_score": false,
+          "wrist_phase_scoring": "motion_weighted_signed_vector_agreement_and_positive_envelope",
+          "trajectory_path_scoring": "signed_displacement_agreement_of_dominant_wrist_and_fingertips",
+          "movement_velocity_scoring": "signed_velocity_agreement_of_dominant_wrist_and_fingertips",
           "feedback_requires": "reliable_calibration_or_corroborated_geometry"
         },
-        "score": null,
         "fit_confidence": "medium",
-        "feedback_status": "insufficient_data",
-        "legacy_score": null,
+        "template_fit_score": 89.9,
+        "feedback_status": "correction_available",
+        "score": 66.7,
+        "aggregation_family_confidence": {
+          "handshape": 0.5,
+          "spatial": 0.5,
+          "timing": 0.5
+        },
+        "confirmed_component_count": 3,
+        "confirmed_component_score_cap": 80.0,
+        "legacy_score": 77.5,
         "scoring_profiles": [
           {
             "name": "full",
@@ -22385,7 +23739,7 @@
               "movement": 0.1,
               "duration": 0.1
             },
-            "score": null
+            "score": 66.7
           },
           {
             "name": "phonological_core",
@@ -22395,7 +23749,7 @@
               "location": 0.2,
               "trajectory": 0.15
             },
-            "score": null
+            "score": 60.1
           }
         ]
       }

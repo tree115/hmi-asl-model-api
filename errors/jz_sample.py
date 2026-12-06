@@ -18,6 +18,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -145,7 +146,7 @@ def extract_video_features(
     image_mirrored=False,
 ):
     """Extract one video with the same decoder and feature pipeline as template training."""
-    landmarks, timestamps, options = _read_video(Path(path))
+    landmarks, timestamps, options = _reference_landmarks(Path(path), label)
     return extract_jz_features(
         landmarks,
         timestamps,
@@ -155,6 +156,38 @@ def extract_video_features(
         image_mirrored=image_mirrored,
         **options,
     )
+
+
+def _reference_landmarks(path, label):
+    dataset = Path(__file__).resolve().parents[1] / "dataset"
+    source_dir = dataset / "raw" / "video" / label
+    if not path.resolve().is_relative_to(source_dir):
+        return _read_video(path)
+    relative = path.resolve().relative_to(source_dir)
+    cache = dataset / "processed" / label / relative.with_name(relative.name + ".jz.npz")
+    stat = path.stat()
+    signature = [stat.st_size, stat.st_mtime_ns]
+    if cache.is_file():
+        with np.load(cache, allow_pickle=False) as data:
+            if data["source_signature"].tolist() == signature:
+                options = {k: float(data[k]) for k in ("fps", "image_width", "image_height")}
+                return data["landmarks"], None, options
+
+    landmarks, timestamps, options = _read_video(path)
+    points = np.full((len(landmarks), 21, 3), np.nan, dtype=np.float32)
+    for index, hand in enumerate(landmarks):
+        if hand is not None:
+            points[index] = hand
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=cache.parent, suffix=".tmp", delete=False) as tmp:
+        temporary = Path(tmp.name)
+    try:
+        with temporary.open("wb") as stream:
+            np.savez_compressed(stream, landmarks=points, source_signature=signature, **options)
+        temporary.replace(cache)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return points, timestamps, options
 
 
 def load_samples(manifest, target_frames=DEFAULT_TARGET_FRAMES, *, excluded_input=None):
@@ -253,13 +286,21 @@ def build_reference_template_from_directory(
     samples = []
     reference_videos = []
     reference_errors = []
+    signer_map = {}
+    if directory is not None and (directory / "signers.json").is_file():
+        signer_map = json.loads((directory / "signers.json").read_text(encoding="utf-8-sig"))
+        if not isinstance(signer_map, dict) or any(
+            not isinstance(signer, str) or not signer.strip() for signer in signer_map.values()
+        ):
+            raise ValueError("signers.json must map relative video paths to non-empty signer IDs")
     video_paths = directory.rglob("*") if directory is not None else ()
-    for path in sorted(
+    paths = sorted(
         item for item in video_paths
         if item.is_file() and item.suffix.lower() in _VIDEO_EXTENSIONS
-    ):
-        if excluded is not None and path.resolve() == excluded:
-            continue
+        and item.resolve() != excluded
+    )
+    for index, path in enumerate(paths, 1):
+        print(f"[{label} {index}/{len(paths)}] {path.name}", flush=True)
         try:
             features = extract_video_features(
                 path,
@@ -271,7 +312,15 @@ def build_reference_template_from_directory(
         except (OSError, ValueError) as exc:
             reference_errors.append({"video": str(path), "error": str(exc)})
             continue
-        samples.append({"label": label, "features": features})
+        clip = path.relative_to(directory).as_posix()
+        sample = {"label": label, "features": features, "clip": clip}
+        single_signer_dir = Path(__file__).resolve().parents[1] / "dataset/raw/video/Z"
+        if clip in signer_map:
+            sample["signer_id"] = signer_map[clip].strip()
+        elif not signer_map and label == "Z" and path.parent.resolve() == single_signer_dir:
+            # The flat Z dataset contains repetitions from one known person.
+            sample["signer_id"] = "Z-reference-signer"
+        samples.append(sample)
         reference_videos.append(str(path.resolve()))
 
     if directory is not None and not reference_videos:
@@ -296,7 +345,11 @@ def build_reference_template_from_directory(
         if not reference_image_sequences:
             raise ValueError(f"no usable numbered J image sequences in {image_directory}: {reference_errors}")
 
-    templates = build_jz_templates(samples)
+    evaluation = None
+    if all(s.get("signer_id") for s in samples) and len({s["signer_id"] for s in samples}) >= 2:
+        templates, evaluation = train_and_evaluate(samples)
+    else:
+        templates = build_jz_templates(samples)
     templates["preprocessing"] = {
         "handedness_normalized": handedness is not None,
         "coordinate_system": "unmirrored_image_axes",
@@ -305,10 +358,11 @@ def build_reference_template_from_directory(
     report_path.parent.mkdir(parents=True, exist_ok=True)
     save_jz_templates(output, templates)
     report = {
-        "build_mode": "uncalibrated_reference_only",
+        "build_mode": "signer_calibrated" if evaluation else "uncalibrated_reference_only",
         "label": label,
         "target_frames": target_frames,
         "reference_count": len(samples),
+        "identified_signer_count": templates["labels"][label]["signer_count"],
         "reference_videos": reference_videos,
         "reference_errors": reference_errors,
         "preprocessing": {
@@ -316,11 +370,13 @@ def build_reference_template_from_directory(
             "image_mirrored": image_mirrored,
             "coordinate_system": "unmirrored_image_axes",
         },
-        "calibrated": False,
+        "calibrated": evaluation is not None,
     }
     if image_directory is not None:
         report["reference_image_sequences"] = reference_image_sequences
         report["image_fps"] = image_fps
+    if evaluation is not None:
+        report["signer_evaluation"] = evaluation
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -356,18 +412,22 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
         label: len({s["signer_id"] for s in positive if s["label"] == label})
         for label in _TARGETS
     }
-    if min(signer_counts.values()) < 2:
-        raise ValueError("leave-one-signer-out requires at least two signers for each of J and Z")
+    if not positive:
+        raise ValueError("At least one J or Z reference is required")
+    eligible = {label for label, count in signer_counts.items() if count >= 2}
 
     held_out = []
     for signer in sorted({s["signer_id"] for s in samples}):
         training = [s for s in positive if s["signer_id"] != signer]
+        if not training or not eligible:
+            continue
         templates = build_jz_templates(training)
         for sample in samples:
             if sample["signer_id"] != signer:
                 continue
             label = sample["label"]
             targets = ("J",) if label == "I" else _TARGETS
+            targets = tuple(target for target in targets if target in eligible)
             scores = _score_clip(sample, targets, templates)
             other = next((target for target in targets if target != label), None)
             preferred = (
@@ -383,18 +443,20 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
 
     thresholds = {}
     for target in _TARGETS:
+        if target not in eligible:
+            continue
         correct = [row for row in held_out if row["label"] == row["template"] == target]
         thresholds[target] = _weighted_quantile(correct, positive_quantile)
     comparisons = {}
     for label, target in (("J", "J"), ("Z", "Z"), ("J", "Z"), ("Z", "J"), ("I", "J")):
         rows = [row for row in held_out if row["label"] == label and row["template"] == target]
-        cutoff = thresholds[target]
+        cutoff = thresholds.get(target)
         comparisons[f"{label}_vs_{target}"] = {
             "samples": len(rows),
             "median_score": _weighted_quantile(rows, 0.5) if rows else None,
             "min_score": min((row["score"] for row in rows), default=None),
             "max_score": max((row["score"] for row in rows), default=None),
-            "accepted": sum(row["score"] >= cutoff for row in rows),
+            "accepted": sum(row["score"] >= cutoff for row in rows) if cutoff is not None else None,
         }
 
     templates = build_jz_templates(positive)
@@ -453,6 +515,13 @@ def main(argv=None):
                 target_frames=args.target_frames,
                 image_directory=args.manifest if args.images_only else args.image_directory,
                 image_fps=args.image_fps,
+            )
+        elif args.manifest.is_dir() and args.manifest.name.upper() in _TARGETS:
+            if args.image_fps is not None:
+                parser.error("--image-fps requires an image source")
+            build_reference_template_from_directory(
+                args.manifest, args.output, args.manifest.name.upper(),
+                target_frames=args.target_frames, report_path=report_path,
             )
         else:
             if args.image_fps is not None:

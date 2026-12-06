@@ -11,7 +11,7 @@ from errors.handshape import HANDSHAPE_FEATURES
 from errors.orientation import ORIENTATION_FEATURES
 from features.feature_extractionjz import FEATURE_VERSION
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 TRAJECTORY_STD_FLOOR = 0.08
 HANDSHAPE_STD_FLOOR = 0.04
 ORIENTATION_STD_FLOOR = 0.10
@@ -417,6 +417,7 @@ def _evaluate(features, target, reference, frame_count, threshold, *, collect_is
                 span,
                 unit=metadata["unit"],
             )
+            issue["template_step"] = step
             if source is not None:
                 issue["phase"] = (
                     "start"
@@ -518,6 +519,8 @@ def detect_jz_errors(
             closest = {"label": other, "score": other_score}
 
     cutoff = templates.get("score_thresholds", {}).get(target)
+    if reference["signer_count"] < 2:
+        cutoff = None
     margin = round(score - cutoff, 1) if cutoff is not None else None
     issues.sort(key=lambda item: (item["severity"] != "major", -item["priority"]))
     for index, issue in enumerate(issues, 1):
@@ -529,13 +532,30 @@ def detect_jz_errors(
         warnings.append("tracking.interpolated")
     if cutoff is None:
         warnings.append("template.uncalibrated")
+    if reference["signer_count"] < 2:
+        warnings.append("template.insufficient_signers")
+    passed = margin >= 0 if margin is not None else None
+    error = {
+        "status": ("below_threshold" if passed is False else "passed" if passed
+                   else "needs_review" if issues else "reference_only"),
+        "passed": passed,
+        "issue_counts": {
+            group: sum(i["cause_group"] == group for i in issues)
+            for group in dict.fromkeys(i["cause_group"] for i in issues)
+        },
+        "primary_issue": issues[0]["id"] if issues else None,
+        "warnings": warnings,
+    }
     return {
         "label": target,
         "status": "ok",
         "confidence": None,
         "detector_version": DETECTOR_VERSION,
         "score": score,
-        "passed": margin >= 0 if margin is not None else not issues,
+        "passed": passed,
+        "error": error,
+        "feedback_mode": "calibrated" if margin is not None else "reference_only",
+        "reference_signer_count": int(reference["signer_count"]),
         "margin": margin,
         "closest_label": closest,
         "components": components,

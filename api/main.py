@@ -11,6 +11,7 @@ from pathlib import Path
 
 
 from fastapi import FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -28,7 +29,7 @@ from errors.error_detection_dynamic import (
     detect_errors,
     load_templates,
 )
-from errors.error_detectionjz import detect_jz_errors, load_jz_templates
+from errors.error_detectionjz import SCHEMA_VERSION as JZ_SCHEMA_VERSION, detect_jz_errors, load_jz_templates
 from features.feature_extractionjz import TrackingError, extract_jz_features
 from errors.feature_sample import InsufficientHandDataError, make_feature_sample
 
@@ -129,10 +130,12 @@ def _load_jz_reference(path, modified_ns):
 
 def _jz_feedback(payload, target):
     template_path = os.environ.get("AI_JZ_TEMPLATE_DATA")
-    if not template_path:
-        return {"status": "unavailable", "reason": "template_not_configured"}
     try:
-        path = Path(template_path).resolve()
+        directory = Path(__file__).resolve().parents[1] / "dataset" / "jz_templates"
+        shared = directory / f"jz_templates_sample_v{JZ_SCHEMA_VERSION}.npz"
+        path = Path(template_path).resolve() if template_path else (
+            shared if shared.is_file() else directory / f"jz_template_{target.lower()}_v{JZ_SCHEMA_VERSION}.npz"
+        )
         templates = _load_jz_reference(str(path), path.stat().st_mtime_ns)
     except FileNotFoundError:
         return {"status": "unavailable", "reason": "template_file_not_found"}
@@ -146,6 +149,10 @@ def _jz_feedback(payload, target):
     if len(hands) > 1:
         return {"status": "unavailable", "reason": "hand_changed_retry"}
 
+    hand = next(iter(hands), None)
+    normalization = templates.get("preprocessing", {}).get("handedness_normalized")
+    if normalization and hand is None:
+        return {"status": "unavailable", "reason": "handedness_required"}
     try:
         features = extract_jz_features(
             [frame.landmarks for frame in payload.frames],
@@ -154,7 +161,7 @@ def _jz_feedback(payload, target):
             image_width=payload.image_width,
             image_height=payload.image_height,
             target_frames=templates["target_frames"],
-            handedness=next(iter(hands), None),
+            handedness=None if normalization is False else hand,
         )
     except TrackingError as exc:
         return {"status": "unavailable", "reason": "tracking_error", "detail": str(exc)}
@@ -322,6 +329,8 @@ class Engine:
 
 
 class Error:
+    default_template_path = Path(__file__).resolve().parents[1] / "dataset" / "template_metadata.npz"
+
     @staticmethod
     @lru_cache(maxsize=4)
     def _load_templates(path, modified_time_ns, scoring_modified_time_ns=None):
@@ -377,6 +386,7 @@ class Error:
                 image_width=image_width,
                 image_height=image_height,
                 schema_version=SCHEMA_VERSION_V2,
+                preprocess_options={"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7},
             )
         except InsufficientHandDataError:
             return _empty_detection(
@@ -389,17 +399,7 @@ class Error:
                 detail={"code": "invalid_landmarks", "message": str(exc)},
             ) from exc
 
-        template_path = os.environ.get("AI_ERROR_TEMPLATE_DATA")
-        if not template_path:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "code": "template_data_unavailable",
-                    "message": "Set AI_ERROR_TEMPLATE_DATA to a prebuilt template .npz file.",
-                },
-            )
-
-        path = Path(template_path)
+        path = Path(os.environ.get("AI_ERROR_TEMPLATE_DATA") or Error.default_template_path)
         if not path.is_file():
             raise HTTPException(
                 status_code=503,
@@ -602,6 +602,38 @@ class WordPrediction(Prediction):
     client_attempt_id: str
     frames_received: int
     frames_usable: int
+
+
+class WordErrorRequest(WordRequest):
+    image_width: int = Field(gt=0, le=8192)
+    image_height: int = Field(gt=0, le=8192)
+
+
+def word_frame_points(frames):
+    points = np.full((len(frames), lm.N_POINTS, 3), np.nan, dtype=np.float32)
+    for index, frame in enumerate(frames):
+        for part, start in lm.TYPE_OFFSETS.items():
+            values = getattr(frame, part)
+            if values is not None:
+                points[index, start:start + lm.TYPE_SIZES[part]] = [
+                    point if point is not None else (np.nan, np.nan, np.nan)
+                    for point in values
+                ]
+    return points
+
+
+@app.post("/api/v1/ai/words/errors")
+def word_errors(payload: WordErrorRequest):
+    target = payload.target_label.strip().upper()
+    detection = Error.error_detection(
+        word_frame_points(payload.frames), target, fps=payload.fps,
+        image_width=payload.image_width, image_height=payload.image_height,
+    )
+    return jsonable_encoder(
+        {"client_attempt_id": payload.client_attempt_id, "target_label": target,
+         "error_detection": detection},
+        custom_encoder={np.ndarray: lambda a: a.tolist(), np.generic: lambda v: v.item()},
+    )
 
 
 @app.get("/api/v1/ai/words/capabilities")
