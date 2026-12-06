@@ -10,6 +10,7 @@ from errors.error_detection_dynamic import (
     WEIGHTS_V2,
     aggregate_v2_score,
     detect_errors,
+    file_digest,
     read_scoring_sidecar,
     _FEATURES,
 )
@@ -220,7 +221,7 @@ def load_scoring_calibration(
     fingerprint = [
         template_method,
         TEMPLATE_AGGREGATION_METHOD,
-        *[source.stat().st_mtime_ns for source in sources],
+        *[file_digest(source) for source in sources],
     ]
     cache = read_scoring_sidecar(paths.template_path, fingerprint=fingerprint)
 
@@ -262,7 +263,7 @@ def load_scoring_calibration(
             {
                 "version": SCORING_CACHE_VERSION,
                 "sources": fingerprint,
-                "template_mtime_ns": sources[0].stat().st_mtime_ns,
+                "template_sha256": file_digest(sources[0]),
                 "calibration": calibration,
                 "geometric_spread": spread,
             },

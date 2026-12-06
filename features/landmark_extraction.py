@@ -51,9 +51,11 @@ def extract_video_landmarks(
     Frames have shape (T, N_POINTS, 3) and dtype float32. Coordinates are
     the normalized MediaPipe x, y, z values in the shared landmark layout.
     Missing groups are filled with NaN and every decoded frame is retained.
-    MediaPipe handedness assumes mirrored input, so unmirrored sources have
-    their left/right hand groups corrected before they are returned. Frames
-    where Holistic misses both hands are retried with static MediaPipe Hands.
+    Hand groups follow the API word contract (and the GestureSign model):
+    Holistic's left/right hand on an unmirrored image is stored unchanged.
+    Only mirrored sources are swapped. Frames where Holistic misses both
+    hands are retried with static MediaPipe Hands, whose handedness label
+    assumes mirrored input and is therefore inverted for unmirrored sources.
     """
     if not isinstance(image_mirrored, bool):
         raise ValueError("image_mirrored must be a boolean")
@@ -88,7 +90,10 @@ def extract_video_landmarks(
                 _copy_landmarks(frame, result.face_landmarks, lm.FACE_START, lm.N_FACE)
                 left_hand = result.left_hand_landmarks
                 right_hand = result.right_hand_landmarks
-                if not image_mirrored:
+                # Swapping unmirrored Holistic output inverted every hand
+                # (GestureSign recognised 0/48 stored PopSign clips that way,
+                # 39/48 without the swap).
+                if image_mirrored:
                     left_hand, right_hand = right_hand, left_hand
                 if left_hand is not None:
                     holistic_hand_counts["left"] += 1

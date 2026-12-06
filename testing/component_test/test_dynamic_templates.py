@@ -14,6 +14,7 @@ from errors.error_detection_dynamic import (
     STD_MIN,
     V2_FACE_START,
     _annotate_deviation,
+    file_digest,
     _apply_confirmed_error_scores,
     aggregate_v2_score,
     _calibrated_score,
@@ -1033,7 +1034,7 @@ class DynamicTemplateTests(unittest.TestCase):
             spread = {"HELLO": {"location": {"dominant_wrist_y": 0.12}}}
             cache = {
                 "version": SCORING_CACHE_VERSION,
-                "template_mtime_ns": path.stat().st_mtime_ns,
+                "template_sha256": file_digest(path),
                 "geometric_spread": spread,
             }
             sidecar.write_text(json.dumps(cache), encoding="utf-8")
@@ -1045,7 +1046,7 @@ class DynamicTemplateTests(unittest.TestCase):
             )
 
             self.assertEqual(loaded["geometric_spread"], spread)
-            cache["template_mtime_ns"] -= 1
+            cache["template_sha256"] = "0" * 64
             sidecar.write_text(json.dumps(cache), encoding="utf-8")
             self.assertNotIn("geometric_spread", load_templates(path))
 

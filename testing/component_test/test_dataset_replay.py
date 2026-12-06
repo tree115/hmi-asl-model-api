@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from ai.gesturesign_features import landmarks as lm
-from testing.dataset_test import _replay_landmarks
+from testing.hello_test.dataset_test import _replay_landmarks
 
 
 class ReplayLandmarkTests(unittest.TestCase):

@@ -113,8 +113,10 @@ class LandmarkExtractionTests(unittest.TestCase):
             ) as hands_constructor,
         ):
             frames, fps, width, height = landmark_extraction.extract_video_landmarks(
-                "test.mp4", image_mirrored=True
+                "test.mp4", image_mirrored=False
             )
+
+        # Unmirrored Holistic output keeps its own left/right labels (API contract).
 
         left = frames[:, lm.LEFT_HAND_START : lm.LEFT_HAND_START + lm.N_HAND]
         right = frames[:, lm.RIGHT_HAND_START : lm.RIGHT_HAND_START + lm.N_HAND]

@@ -1,5 +1,5 @@
 {
-  "method": "popsign_all_clips_v4_hand_fallback",
+  "method": "popsign_all_clips_v6_body_scaled_anchor_class",
   "target_label": "BOOK",
   "schema_version": 2,
   "target_frames": 32,
@@ -167,5 +167,7 @@
     "max_gap": 8,
     "motion_threshold": 0.1,
     "max_missing_ratio": 0.7
-  }
+  },
+  "hand_convention": "holistic_unswapped_v1",
+  "rebuilt_from": "stored_template_landmarks"
 }

@@ -380,7 +380,7 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             self.assertFalse(cache["reused"])
             self.assertTrue(Path(cache["training_report"]).is_file())
             with patch(
-                "testing.test_JZ.test_JZ_output.test_JZ.build_template_archive",
+                "testing.test_JZ.test_JZ.build_template_archive",
                 side_effect=AssertionError("archive should be reused"),
             ):
                 self.assertEqual(run_jz_test(["--input", str(query), *options]), 0)

@@ -18,6 +18,7 @@ from errors.error_detection_dynamic import (
     WEIGHTS_V2,
     aggregate_v2_score,
     detect_errors,
+    file_digest,
     load_templates,
 )
 from errors.feature_sample import (
@@ -669,7 +670,7 @@ def _load_scoring_calibration(paths, templates):
     fingerprint = [
         TEMPLATE_METHOD,
         TEMPLATE_AGGREGATION_METHOD,
-        *[source.stat().st_mtime_ns for source in sources],
+        *[file_digest(source) for source in sources],
     ]
     if path.exists():
         cache = json.loads(path.read_text(encoding="utf-8"))
@@ -699,7 +700,7 @@ def _load_scoring_calibration(paths, templates):
             {
                 "version": SCORING_CACHE_VERSION,
                 "sources": fingerprint,
-                "template_mtime_ns": sources[0].stat().st_mtime_ns,
+                "template_sha256": file_digest(sources[0]),
                 "calibration": calibration,
                 "geometric_spread": spread,
             },

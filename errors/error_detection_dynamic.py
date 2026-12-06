@@ -1,5 +1,6 @@
 """Dynamic, time-aligned feature templates for sign error detection."""
 
+import hashlib
 import json
 from collections.abc import Mapping
 from itertools import combinations
@@ -441,19 +442,28 @@ def _validate_template_arrays(
 
 
 # tải lên template động (tạm chưa có)
+def file_digest(path):
+    """SHA-256 of a file's bytes; stable across git checkouts, unlike mtime."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def read_scoring_sidecar(template_path, *, fingerprint=None):
-    """Read calibration metadata for the exact template revision."""
+    """Read calibration metadata for the exact template revision.
+
+    The sidecar is tied to the template by content hash: an mtime check
+    silently dropped the calibration after every clone or checkout.
+    """
     template_path = Path(template_path)
     scoring_path = template_path.with_suffix(".scoring.json")
     try:
         cache = json.loads(scoring_path.read_text(encoding="utf-8"))
-        template_mtime = template_path.stat().st_mtime_ns
+        template_hash = file_digest(template_path)
     except (OSError, ValueError):
         return None
     if (
         not isinstance(cache, dict)
         or cache.get("version") != SCORING_CACHE_VERSION
-        or cache.get("template_mtime_ns") != template_mtime
+        or cache.get("template_sha256") != template_hash
         or not isinstance(cache.get("geometric_spread"), dict)
         or (fingerprint is not None and cache.get("sources") != fingerprint)
     ):

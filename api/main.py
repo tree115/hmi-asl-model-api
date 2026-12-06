@@ -328,11 +328,23 @@ class Engine:
         )
 
 
+def word_template_key(target):
+    """'thank you' / 'THANK-YOU' -> 'THANKYOU', the label stored in word templates."""
+    return "".join(ch for ch in str(target).upper() if ch.isalnum())
+
+
 class Error:
-    default_template_path = Path(__file__).resolve().parents[1] / "dataset" / "template_metadata.npz"
+    # One template per word: models/word_templates/<WORD>.npz (+ .scoring.json).
+    # AI_ERROR_TEMPLATE_DATA may name another folder, or one multi-label .npz file.
+    default_template_path = Path(__file__).resolve().parents[1] / "models" / "word_templates"
 
     @staticmethod
-    @lru_cache(maxsize=4)
+    def template_path(target):
+        path = Path(os.environ.get("AI_ERROR_TEMPLATE_DATA") or Error.default_template_path)
+        return path / f"{target}.npz" if path.is_dir() else path
+
+    @staticmethod
+    @lru_cache(maxsize=16)
     def _load_templates(path, modified_time_ns, scoring_modified_time_ns=None):
         return load_templates(path)
 
@@ -345,7 +357,7 @@ class Error:
         image_width,
         image_height,
     ):
-        target = target.strip().upper()
+        target = word_template_key(target)
         try:
             frames = np.asarray(frames, dtype=float)
         except (TypeError, ValueError) as exc:
@@ -399,8 +411,16 @@ class Error:
                 detail={"code": "invalid_landmarks", "message": str(exc)},
             ) from exc
 
-        path = Path(os.environ.get("AI_ERROR_TEMPLATE_DATA") or Error.default_template_path)
+        path = Error.template_path(target)
         if not path.is_file():
+            if Path(os.environ.get("AI_ERROR_TEMPLATE_DATA") or Error.default_template_path).is_dir():
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "template_target_not_found",
+                        "message": f"No reference template for target {target!r}.",
+                    },
+                )
             raise HTTPException(
                 status_code=503,
                 detail={
