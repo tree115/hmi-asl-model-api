@@ -14,5 +14,5 @@ reports/
 .vscode/
 .idea/
 .DS_Store
-dataset/ popsign /
-dataset/ raw / 
+/dataset/popsign/
+/dataset/raw/
