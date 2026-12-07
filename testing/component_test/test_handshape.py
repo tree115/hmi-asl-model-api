@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from features import feature_extraction as fe
+from features import feature_extraction_dynamic as fe
 
 INDEX_PIP_EXTENSION_FEATURE = 2
 HANDSHAPE_DISTANCE_START = 25

@@ -12,7 +12,7 @@ import numpy as np
 from errors.handshape import HANDSHAPE_FEATURES
 from errors.location import LOCATION_FEATURES, N_LOCATION_FEATURES
 from errors.movement import MOVEMENT_FEATURES, N_MOVEMENT_FEATURES
-from errors.orientation import (
+from errors.orientation_dynamic import (
     N_ORIENTATION_FEATURES,
     ORIENTATION_FEATURES,
 )
@@ -45,7 +45,7 @@ from errors.threshold_config import (
     TIP_ONLY_TOLERANCE_FACTOR,
     SCORING_CACHE_VERSION,
 )
-from features.feature_extraction import (
+from features.feature_extraction_dynamic import (
     FEATURE_COUNT_V2,
     FINGER_CURVATURE_MAX,
     FINGER_CURVATURE_MIN,

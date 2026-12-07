@@ -7,8 +7,8 @@ import numpy as np
 
 from ai.motion import fit_z
 from errors.handshape import HANDSHAPE_FEATURES
-from errors.orientation import ORIENTATION_FEATURES
-from features.feature_extraction import (
+from errors.orientation_dynamic import ORIENTATION_FEATURES
+from features.feature_extraction_dynamic import (
     calc_distance_per_frame,
     calc_hand_angle_midpoint,
     calc_palm_orientation_feats,

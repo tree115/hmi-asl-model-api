@@ -39,7 +39,7 @@ from errors.threshold_config import (
     GEOMETRIC_THRESHOLD_MIN_SIGNERS,
     GEOMETRIC_THRESHOLD_PERCENTILES,
 )
-from features import feature_extraction as fe
+from features import feature_extraction_dynamic as fe
 
 
 class InsufficientHandDataError(ValueError):

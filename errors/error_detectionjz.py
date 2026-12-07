@@ -8,7 +8,7 @@ import numpy as np
 
 from errors.error_detection_dynamic import _align_to_template, _dtw_path
 from errors.handshape import HANDSHAPE_FEATURES
-from errors.orientation import ORIENTATION_FEATURES
+from errors.orientation_dynamic import ORIENTATION_FEATURES
 from features.feature_extractionjz import FEATURE_VERSION
 
 SCHEMA_VERSION = 5

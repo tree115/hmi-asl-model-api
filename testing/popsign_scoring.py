@@ -16,7 +16,7 @@ from errors.error_detection_dynamic import (
 )
 from errors.feature_sample import fit_scoring_calibration
 from errors.threshold_config import SCORING_CACHE_VERSION
-from features.feature_extraction import V2_FEATURE_PROFILE
+from features.feature_extraction_dynamic import V2_FEATURE_PROFILE
 
 
 TEMPLATE_AGGREGATION_METHOD = (

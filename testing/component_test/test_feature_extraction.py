@@ -8,7 +8,7 @@ from ai.gesturesign_features.features import (
     mirror_landmarks,
     sequence_features as gesture_sequence_features,
 )
-from features.feature_extraction import (
+from features.feature_extraction_dynamic import (
     FEATURE_COUNT_V2,
     V2_HANDSHAPE_START,
     bound_v2_curvature,

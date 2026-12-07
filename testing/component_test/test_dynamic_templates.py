@@ -48,7 +48,7 @@ from errors.threshold_config import (
     GEOMETRIC_THRESHOLD_PERCENTILES,
     SCORING_CACHE_VERSION,
 )
-from features.feature_extraction import V2_CURVATURE_COLUMNS
+from features.feature_extraction_dynamic import V2_CURVATURE_COLUMNS
 
 
 def _sample(label, signer_id, duration, offset=0.0, time_shift=0):

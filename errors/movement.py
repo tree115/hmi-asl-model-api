@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from features.feature_extraction import (
+from features.feature_extraction_dynamic import (
     _scale_landmarks_to_pixels,
     calc_location_feats,
     calc_wrist_movement_feats,

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from features.feature_extraction import calc_location_feats
+from features.feature_extraction_dynamic import calc_location_feats
 
 _POINTS = ("wrist", "thumb_tip", "index_tip", "middle_tip", "ring_tip", "pinky_tip")
 _AXES = ("x", "y")
