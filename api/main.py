@@ -34,6 +34,12 @@ from feedback.feedback_generation import (
 from feedback.feedback_manager import evaluate_attempt
 from feedback.feedback_log import log_feedback
 from feedback.history_summary import summarize_history
+from feedback.word_feedback import (
+    safe_word_diagnosis,
+    word_error_infos,
+    word_key,
+    word_severity,
+)
 from errors.pair_features import pair_features
 
 FEEDBACK_VERSION = "feedback-l1-v6"
@@ -1400,18 +1406,320 @@ def word_errors(payload: WordErrorRequest):
     )
 
 
+@lru_cache(maxsize=4)
+def _load_word_skeletons(directory, signature):
+    sequences = {}
+    for path in sorted(Path(directory).glob("*.npz")):
+        try:
+            tpl = load_dynamic_templates(str(path))
+        except (OSError, ValueError):
+            continue
+        if int(tpl.get("schema_version", 1)) != SCHEMA_VERSION_V2:
+            continue
+        means = np.asarray(tpl["means"], dtype=float)
+        if means.ndim != 3 or means.shape[0] < 1 or means.shape[2] < 106:
+            continue
+        seq = means[0]
+        indices = np.linspace(0, len(seq) - 1, min(12, len(seq)), dtype=int)
+        has_other = float(np.abs(seq[:, 42:84]).max()) > 1e-4
+        frames = []
+        for t in indices:
+            dom = seq[t, 0:42].reshape(21, 2)
+            oth = seq[t, 42:84].reshape(21, 2)
+            frames.append(
+                {
+                    "dominant_hand": [[round(float(x), 4), round(float(y), 4)] for x, y in dom],
+                    "other_hand": (
+                        [[round(float(x), 4), round(float(y), 4)] for x, y in oth]
+                        if has_other
+                        else None
+                    ),
+                    "shoulders": {
+                        "left": [round(float(seq[t, 94]), 4), round(float(seq[t, 95]), 4)],
+                        "right": [round(float(seq[t, 96]), 4), round(float(seq[t, 97]), 4)],
+                        "nose": [round(float(seq[t, 84]), 4), round(float(seq[t, 85]), 4)],
+                    },
+                }
+            )
+        sequences[word_key(path.stem)] = {
+            "type": "reference_word_sequence",
+            "unit": "shoulder_width",
+            "frames": frames,
+        }
+    return sequences
+
+
+def reference_word_skeletons():
+    """Chuỗi khung xương mẫu 12 frame cho từ động (từ models/word_templates/*.npz)."""
+    directory = DynamicWordError.template_dir()
+    if not directory.is_dir():
+        return {}
+    signature = tuple(
+        (p.name, p.stat().st_mtime_ns) for p in sorted(directory.glob("*.npz"))
+    )
+    return _load_word_skeletons(str(directory.resolve()), signature)
+
+
 @app.get("/api/v1/ai/words/capabilities")
 def word_capabilities():
     engine = app.state.word_engine
+    tpl_dir = DynamicWordError.template_dir()
+    calibrated = (
+        sorted(p.stem for p in tpl_dir.glob("*.npz"))
+        if tpl_dir.is_dir()
+        else []
+    )
     return {
         "model_version": engine.meta["version"],
         "feature_version": str(engine.meta["featureVersion"]),
         "supported_targets": [row["label"] for row in engine.labels if row["shipped"]],
+        "calibrated_templates": calibrated,
+        "word_error_endpoint": "/api/v1/ai/words/errors",
+        "word_feedback_endpoint": "/api/v1/ai/words/feedback",
         "coordinate_space": "mediapipe_holistic_image_normalized_v1",
         "mirrored": False,
         "max_duration_ms": 5000,
         "confidence_threshold": engine.meta["calibration"]["notSureBelow"],
     }
+
+
+class WordFeedbackRequest(WordErrorRequest):
+    mode: Literal["fixed", "adaptive"] = "adaptive"
+    history: dict[Literal["H", "L", "O", "M"], ComponentHistory] = Field(
+        default_factory=dict
+    )
+    max_feedbacks: int = Field(default=1, ge=1, le=4)
+
+
+class WordFeedbackResponse(BaseModel):
+    request_id: str
+    client_attempt_id: str
+    target_label: str
+    mode: Literal["fixed", "adaptive"]
+    status: Literal["correct", "has_errors", "not_evaluated"]
+    reason: str | None = None
+    is_correct: bool | None = None
+    recognition: RecognitionSummary
+    diagnosis_source: Literal[
+        "dynamic_templates", "safe_fallback", "classifier_only", "none"
+    ]
+    results: dict[str, Literal["correct", "wrong"]]
+    suppressed_components: list[Literal["H", "L", "O", "M"]] = Field(default_factory=list)
+    feedbacks: list[FeedbackItem]
+    feedback_level: int | None = None
+    errors: list[BackendAttemptError]
+    needs_review: list[str]
+    history: dict
+    history_summary: list[HistorySummaryRow]
+    detection: dict | None = None
+    similar_sign: dict | None = None
+    feedback_version: str = FEEDBACK_VERSION
+
+
+def _word_feedback_log_record(payload: WordFeedbackRequest, out: WordFeedbackResponse):
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "request_id": out.request_id,
+        "client_attempt_id": out.client_attempt_id,
+        "target": out.target_label,
+        "mode": out.mode,
+        "feedback_version": out.feedback_version,
+        "n_frames": len(payload.frames),
+        "recognition": {
+            "status": out.recognition.status,
+            "predicted_label": out.recognition.predicted_label,
+            "model_confidence": out.recognition.model_confidence,
+        },
+        "status": out.status,
+        "reason": out.reason,
+        "is_correct": out.is_correct,
+        "diagnosis_source": out.diagnosis_source,
+        "results": out.results,
+        "suppressed_components": out.suppressed_components,
+        "feedback_level": out.feedback_level,
+        "feedbacks": [
+            {k: getattr(fb, k) for k in ("component", "level", "hint_source", "hint")}
+            for fb in out.feedbacks
+        ],
+        "errors": [e.model_dump() for e in out.errors],
+        "history": out.history,
+    }
+
+
+@app.post("/api/v1/ai/words/feedback", response_model=WordFeedbackResponse)
+def word_feedback(payload: WordFeedbackRequest):
+    engine = app.state.word_engine
+    target = engine.targets.get(label_key(payload.target_label))
+    canonical = word_key(target or payload.target_label)
+    display_target = target or payload.target_label.strip().upper()
+    history = {k: v.model_dump() for k, v in payload.history.items()}
+
+    status, _, guesses = (
+        ("unsupported_target", 0, [])
+        if target is None
+        else engine.predict(payload.frames, payload.fps)
+    )
+    valid = status == "recognized"
+    pred_label, pred_score = guesses[0] if valid else (None, None)
+    matches_target = (
+        (word_key(pred_label) == canonical) if valid and pred_label else None
+    )
+    recognition = RecognitionSummary(
+        status=status,
+        predicted_label=pred_label,
+        matches_target=matches_target,
+        model_confidence=pred_score,
+        stability=None,
+        model_version=engine.meta["version"],
+        recognition_method="gesturesign_onnx",
+    )
+    base = {
+        "request_id": str(uuid4()),
+        "client_attempt_id": payload.client_attempt_id,
+        "target_label": canonical,
+        "mode": payload.mode,
+        "recognition": recognition,
+    }
+
+    if status != "recognized":
+        out_resp = WordFeedbackResponse(
+            **base,
+            status="not_evaluated",
+            reason=status,
+            is_correct=None,
+            diagnosis_source="none",
+            results={},
+            feedbacks=[],
+            feedback_level=None,
+            errors=[],
+            needs_review=[],
+            history=history,
+            history_summary=summarize_history(history),
+        )
+        log_feedback(_word_feedback_log_record(payload, out_resp))
+        return out_resp
+
+    if matches_target:
+        # Classifier-first: đã nhận đúng từ -> khen và cập nhật đúng, không bới lỗi nhỏ.
+        out = evaluate_attempt(
+            history,
+            canonical,
+            None,
+            mode=payload.mode,
+            version="V2",
+            max_feedbacks=payload.max_feedbacks,
+            component_results={c: True for c in ("H", "L", "O", "M")},
+            error_infos={},
+        )
+        out_resp = WordFeedbackResponse(
+            **base,
+            status=out["status"],
+            reason=None,
+            is_correct=True,
+            diagnosis_source="classifier_only",
+            results=out["results"],
+            suppressed_components=[],
+            feedbacks=[],
+            feedback_level=None,
+            errors=[],
+            needs_review=out["needs_review"],
+            history=out["history"],
+            history_summary=out["history_summary"],
+        )
+        log_feedback(_word_feedback_log_record(payload, out_resp))
+        return out_resp
+
+    # Classifier nhận sai từ -> chạy detector động + chẩn đoán an toàn.
+    detection = None
+    try:
+        detection = DynamicWordError.error_detection(
+            word_frame_points(payload.frames),
+            canonical,
+            fps=payload.fps,
+            image_width=payload.image_width,
+            image_height=payload.image_height,
+        )
+    except HTTPException:
+        detection = None
+
+    diag = safe_word_diagnosis(detection, canonical)
+    infos = word_error_infos(detection, canonical)
+    if not diag["specific"]:
+        for comp in infos:
+            infos[comp]["word_hint"] = diag["safe_hint"]
+            infos[comp]["word_hint_source"] = diag["safe_hint_source"]
+        source = "classifier_only" if detection is None else diag["diagnosis_source"]
+    else:
+        source = diag["diagnosis_source"]
+
+    looks_like = (
+        None
+        if not pred_label or pred_score is None or pred_score < 0.6
+        else {
+            "label": pred_label,
+            "confidence": round(float(pred_score), 3),
+            "message": f"Hình như bạn đang làm từ {pred_label}, chưa phải từ {display_target}.",
+        }
+    )
+
+    out = evaluate_attempt(
+        history,
+        canonical,
+        detection,
+        mode=payload.mode,
+        version="V2",
+        max_feedbacks=payload.max_feedbacks,
+        component_results=diag["results"],
+        error_infos=infos,
+    )
+    attach_level2_3(
+        out["feedbacks"],
+        canonical,
+        word_skeletons=reference_word_skeletons(),
+    )
+    if looks_like and out["feedbacks"]:
+        first = out["feedbacks"][0]
+        first["hint"] = f"{looks_like['message']} {first['hint']}"
+
+    feedbacks = [
+        FeedbackItem(**fb, error_type=COMPONENT_TO_GROUP[fb["component"]])
+        for fb in out["feedbacks"]
+    ]
+    errors = [
+        BackendAttemptError(
+            type=fb.error_type,
+            severity=word_severity(infos.get(fb.component)),
+            details=f"L{fb.level}: {fb.message} {fb.hint}",
+        )
+        for fb in feedbacks
+    ]
+    encoded_detection = (
+        jsonable_encoder(
+            detection,
+            custom_encoder={np.ndarray: lambda a: a.tolist(), np.generic: lambda v: v.item()},
+        )
+        if detection is not None
+        else None
+    )
+    out_resp = WordFeedbackResponse(
+        **base,
+        status=out["status"],
+        reason=None,
+        is_correct=False,
+        diagnosis_source=source,
+        results=out["results"],
+        suppressed_components=diag["suppressed"],
+        feedbacks=feedbacks,
+        feedback_level=feedbacks[0].level if feedbacks else None,
+        errors=errors,
+        needs_review=out["needs_review"],
+        history=out["history"],
+        history_summary=out["history_summary"],
+        detection=encoded_detection,
+        similar_sign=looks_like,
+    )
+    log_feedback(_word_feedback_log_record(payload, out_resp))
+    return out_resp
 
 
 @app.post("/api/v1/ai/predict/word", response_model=WordPrediction)

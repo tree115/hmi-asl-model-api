@@ -1384,11 +1384,16 @@ def _measurement_threshold_key(component, feature):
                     for anchor in ("forehead", "nose", "eyes", "mouth", "chin")
                 }:
                     return "location", f"face_relative_{axis}"
-    if component == "orientation" and feature in {
-        "dominant_elbow_angle",
-        "other_elbow_angle",
-    }:
-        return "orientation", "elbow_angle"
+    if component == "orientation":
+        if feature in {"dominant_elbow_angle", "other_elbow_angle"}:
+            return "orientation", "elbow_angle"
+        if feature in {
+            "dominant_forearm_x",
+            "dominant_forearm_y",
+            "other_forearm_x",
+            "other_forearm_y",
+        }:
+            return "orientation", "forearm_orientation"
     if component == "handshape" and feature.startswith(("dominant_", "other_")):
         if feature.endswith("_curvature"):
             return "handshape", "finger_curvature"
@@ -2077,7 +2082,12 @@ def _geometric_deviations(
             item["motion_peer_features"] = peers_at_step
         if (
             is_confirmed and wrist_phase_fit and duration and query_length > 1
-            and feature in {"velocity_dominant_wrist_x", "velocity_dominant_wrist_y"}
+            and feature in {
+                "velocity_dominant_wrist_x",
+                "velocity_dominant_wrist_y",
+                "dominant_wrist_x",
+                "dominant_wrist_y",
+            }
         ):
             # Match a native-time phase to real, signed threshold crossings.
             # Window padding and duplicated DTW steps cannot supply support.
@@ -2099,7 +2109,9 @@ def _geometric_deviations(
                     continue
                 observed = np.array([phase["actual_xy"][axis]])
                 expected = np.array([phase["reference_xy"][axis]])
-                resolution = STD_MIN_V2[V2_TRAJECTORY_INDICES[axis]] * (phase_count + 1) / duration
+                resolution = STD_MIN_V2[V2_TRAJECTORY_INDICES[axis]]
+                if component == "movement":
+                    resolution = resolution * (phase_count + 1) / duration
                 motion, loss = _motion_vector_loss(observed, expected, resolution)
                 if (observed[0] - expected[0]) * delta[step] > 0 and loss > motion / 2:
                     item["supporting_wrist_phase"] = number
@@ -2427,6 +2439,27 @@ def _cross_confirmations(
     return confirmed
 
 
+def _trajectory_summary_supported(item):
+    """Confirm strong, speed-invariant wrist trajectory defects (frozen or reversed strokes)."""
+    feature = item.get("feature", "")
+    threshold = float(item.get("geometric_threshold") or 0.0)
+    if threshold <= 0:
+        return False
+    delta = float(item.get("delta") or 0.0)
+    actual = float(item.get("actual") or 0.0)
+    reference = float(item.get("reference") or 0.0)
+    if "__path_length__" in feature or "__amplitude__" in feature:
+        return reference > 0 and actual < 0.25 * reference and abs(delta) >= threshold
+    if "__phase_order__" in feature:
+        return (
+            actual * reference < 0
+            and abs(reference) >= 0.35
+            and abs(actual) >= 0.35
+            and abs(delta) >= 1.35 * threshold
+        )
+    return False
+
+
 def _feedback_evidence(group, items, baseline, cross_strengths, fingers):
     """Return features eligible for a correction, independently of display top_k."""
     if baseline and baseline.get("bad_threshold_reliable"):
@@ -2434,21 +2467,35 @@ def _feedback_evidence(group, items, baseline, cross_strengths, fingers):
     supported = set(cross_strengths) | set(fingers)
     thresholds = (baseline or {}).get("feature_thresholds", {})
     extreme = {}
+    orientation_by_side = {}
     for item in items:
         feature = item["feature"]
         threshold = float(item.get("geometric_threshold") or 0.0)
         ratio = abs(float(item.get("delta") or 0.0)) / threshold if threshold > 0 else 0.0
         run_frames = int(item.get("observed_consecutive_frames", 0))
-        if group in {"movement", "trajectory"}:
-            if item.get("motion_peer_features") or item.get("supporting_wrist_phase"):
-                supported.add(feature)
+        if group == "movement":
             is_phase_timing = "__phase_time__" in feature
-            # Strong phase error is itself temporal evidence; a sustained wrist
-            # path deviation remains actionable when its paired landmark is absent.
-            if (is_phase_timing and ratio >= 3.0) or (
-                "wrist" in feature and ratio >= 1.5 and run_frames >= 3
+            if (
+                item.get("supporting_wrist_phase")
+                or (item.get("motion_peer_features") and ratio >= 1.75 and run_frames >= 4)
+                or ("wrist" in feature and ratio >= 2.2 and run_frames >= 4)
+                or (is_phase_timing and ratio >= 3.0)
             ):
                 supported.add(feature)
+        elif group == "trajectory":
+            if (
+                (item.get("supporting_wrist_phase") and ratio >= 1.5)
+                or _trajectory_summary_supported(item)
+                or (item.get("motion_peer_features") and ratio >= 2.2 and run_frames >= 5)
+                or ("wrist" in feature and ratio >= 2.2 and run_frames >= 5)
+            ):
+                supported.add(feature)
+        elif group == "orientation":
+            side = feature.split("_", 1)[0]
+            if ratio >= 2.5 and run_frames >= 5:
+                supported.add(feature)
+            elif ratio >= 1.65:
+                orientation_by_side.setdefault(side, []).append(feature)
         group_confirmation = item.get("group_confirmation", {})
         if (
             group_confirmation.get("required_landmarks", HAND_VERTICAL_MIN_LANDMARKS)
@@ -2459,6 +2506,11 @@ def _feedback_evidence(group, items, baseline, cross_strengths, fingers):
                 "required_consecutive_frames", MIN_SUSTAINED_STEPS
             )
             <= group_confirmation.get("observed_consecutive_frames", 0)
+            and (
+                ratio >= 1.30
+                or item.get("face_anchor_supported")
+                or (item.get("semantic_anchor") or {}).get("changed")
+            )
         ):
             supported.add(feature)
         if item.get("raised_phase_supported") or item.get("face_anchor_supported"):
@@ -2471,6 +2523,9 @@ def _feedback_evidence(group, items, baseline, cross_strengths, fingers):
             side = feature.removeprefix("velocity_").split("_", 1)[0]
             key = (side, *interpretation[:4])
             extreme.setdefault(key, []).append(feature)
+    for side_features in orientation_by_side.values():
+        if len(side_features) >= 2:
+            supported.update(side_features)
     for features in extreme.values():
         if len({_feature_evidence_key(f, group) for f in features}) >= 2:
             supported.update(features)
@@ -3579,8 +3634,10 @@ def detect_errors(
         for group, candidates in generated_errors.items():
             review = []
             for item, strength in candidates:
-                if item["feature"] in cross_strengths or _motion_timing_supported(
-                    item, duration_seconds, expected_duration
+                if (
+                    item["feature"] in cross_strengths
+                    or _motion_timing_supported(item, duration_seconds, expected_duration)
+                    or _trajectory_summary_supported(item)
                 ):
                     corroborated.setdefault(group, []).append((item, strength))
                 else:

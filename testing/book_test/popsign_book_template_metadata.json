@@ -158,9 +158,9 @@
     "dataset\\popsign\\book\\gtsignstudy4a.8049-book-2023_01_25_18_10_30.863-0.mp4"
   ],
   "source_video_count": 30,
-  "template_video_count": 30,
-  "template_sample_count": 30,
-  "template_signer_count": 19,
+  "template_video_count": 39,
+  "template_sample_count": 39,
+  "template_signer_count": 25,
   "aggregation_method": "signer_balanced_dtw_palm_canonical_v2",
   "image_mirrored": false,
   "preprocess_options": {

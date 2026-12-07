@@ -491,13 +491,15 @@ class DynamicTemplateTests(unittest.TestCase):
             for index, clips in enumerate(([0.02], [0.03], [0.04], [0.05], [20.0] * 15, [0.06]))
         }
         spread = _loo_geometric_spread(residuals, exclude_signer="1")
-        # One median per signer: the signer with 15 clips still counts once.
-        signer_medians = [0.02, 0.04, 0.05, 20.0, 0.06]
-        threshold, severe = np.percentile(signer_medians, GEOMETRIC_THRESHOLD_PERCENTILES)
+        # One median per signer: the single extreme outlier signer (20.0) is filtered by MAD
+        # and severe_threshold maintains at least GEOMETRIC_SEVERE_MIN_RATIO * threshold.
+        inliers = [0.02, 0.04, 0.05, 0.06]
+        threshold, severe = np.percentile(inliers, GEOMETRIC_THRESHOLD_PERCENTILES)
         item = spread["location"]["dominant_wrist_y"]
         self.assertEqual(item["signer_count"], 5)
         self.assertAlmostEqual(item["threshold"], threshold)
-        self.assertAlmostEqual(item["severe_threshold"], severe)
+        self.assertLess(item["threshold"], 0.1)
+        self.assertAlmostEqual(item["severe_threshold"], max(severe, threshold * 1.75))
         self.assertEqual(item["source"], "signer_loo_positive_residual_percentiles")
         # Fewer than GEOMETRIC_THRESHOLD_MIN_SIGNERS signers gives no threshold.
         self.assertEqual(_loo_geometric_spread(dict(list(residuals.items())[:4])), {"location": {}})

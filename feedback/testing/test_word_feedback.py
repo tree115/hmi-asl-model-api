@@ -107,5 +107,50 @@ class WordHintTests(unittest.TestCase):
         self.assertGreater(len(steps), 1)
 
 
+class SafeWordDiagnosisTests(unittest.TestCase):
+    def test_strong_confirmed_error_is_specific(self):
+        from feedback.word_feedback import safe_word_diagnosis
+
+        det = _det(
+            feedback_status="correction_available",
+            errors=[{
+                "measurement_type": "handshape", "dimension": "handshape",
+                "direction": "increased", "severity": "major", "status": "possible_error",
+                "evidence_features": ["dominant_index_curvature"],
+            }],
+            handshape=(30, "possible_error", 4.0),
+            location=(90, "ok", None),
+            orientation=(95, "ok", None),
+            movement=(90, "ok", None),
+        )
+        diag = safe_word_diagnosis(det, "HELLO")
+        self.assertTrue(diag["specific"])
+        self.assertEqual(diag["diagnosis_source"], "dynamic_templates")
+        self.assertEqual(diag["results"]["H"], False)
+
+    def test_no_confirmed_error_uses_safe_fallback(self):
+        from feedback.word_feedback import SAFE_FALLBACK_HINT, safe_word_diagnosis
+
+        diag = safe_word_diagnosis(CORRECT, "HELLO")
+        self.assertFalse(diag["specific"])
+        self.assertEqual(diag["diagnosis_source"], "safe_fallback")
+        self.assertEqual(diag["safe_hint"], SAFE_FALLBACK_HINT)
+        self.assertFalse(all(diag["results"].values()))
+
+    def test_attach_level2_3_uses_word_tips_and_word_skeletons(self):
+        from feedback.feedback_generation import attach_level2_3
+
+        fbs = [
+            generate_feedback("H", 2, word_error_infos(CORRECT, "HELLO")["H"], target="HELLO", version="V2"),
+            generate_feedback("H", 3, word_error_infos(CORRECT, "HELLO")["H"], target="HELLO", version="V2"),
+        ]
+        word_seq = {"type": "reference_word_sequence", "unit": "shoulder_width", "frames": [{"dominant_hand": [[0, 0]] * 21}]}
+        attach_level2_3(fbs, "HELLO", word_skeletons={"HELLO": word_seq})
+        self.assertEqual(fbs[0]["visual"], word_seq)
+        self.assertIsNone(fbs[0]["steps"])
+        self.assertEqual(fbs[1]["visual"], word_seq)
+        self.assertTrue(any("trán" in s for s in fbs[1]["steps"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -561,6 +561,12 @@ def generate_feedback(component, level, error_info=None, target=None, version="V
 
 def level3_steps(fb, target):
     """Các bước Cấp 3: câu tạo hình mẫu (H/M) trước, rồi từng việc trong hint."""
+    from feedback.word_feedback import WORD_TIPS, word_key, word_steps
+
+    wkey = word_key(target)
+    if wkey in WORD_TIPS:
+        return word_steps(wkey, fb.get("hint"))
+
     target = (target or "").upper()
     if target in SIGN_STEPS and fb.get("component") == "H":
         return list(SIGN_STEPS[target])
@@ -580,22 +586,29 @@ def level3_steps(fb, target):
     return steps
 
 
-def attach_level2_3(feedbacks, target, skeletons=None):
+def attach_level2_3(feedbacks, target, skeletons=None, word_skeletons=None):
     """Điền nội dung Cấp 2/3 (khung xương mẫu) và Cấp 3 (các bước) vào feedbacks.
 
     feedbacks: list dict do evaluate_attempt trả về (sửa tại chỗ); skeletons:
-    {chữ: (21,3) khung xương mẫu} của api.main.reference_skeletons — thiếu hoặc
-    chữ không có (J/Z) thì visual giữ null, FE hiển thị text như Cấp 1.
+    {chữ: (21,3) khung xương mẫu} của api.main.reference_skeletons; word_skeletons:
+    {WORD_KEY: {"type": "reference_word_sequence", ...}} cho từ động. Thiếu
+    thì visual giữ null, FE hiển thị text như Cấp 1.
     Cấp 3 cũng có visual: FE dùng làm điểm cuối animation tay mẫu, không phải
     nhớ lại khung xương từ lượt Cấp 2 trước (và vẫn có khi vào thẳng Cấp 3)."""
+    from feedback.word_feedback import word_key
+
     skeleton = (skeletons or {}).get((target or "").upper())
+    word_seq = (word_skeletons or {}).get(word_key(target))
     for fb in feedbacks:
-        if fb.get("level") in (2, 3) and skeleton is not None:
-            fb["visual"] = {
-                "type": "reference_skeleton",
-                "unit": "palm_length",
-                "landmarks": [[float(v) for v in p] for p in skeleton],
-            }
+        if fb.get("level") in (2, 3):
+            if skeleton is not None:
+                fb["visual"] = {
+                    "type": "reference_skeleton",
+                    "unit": "palm_length",
+                    "landmarks": [[float(v) for v in p] for p in skeleton],
+                }
+            elif word_seq is not None:
+                fb["visual"] = word_seq
         if fb.get("level") == 3:
             fb["steps"] = level3_steps(fb, target)
     return feedbacks

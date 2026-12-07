@@ -158,9 +158,9 @@
     "dataset\\raw\\video\\hello\\gtsignstudy4a.8049-hello-2023_01_26_09_59_44.386-0.mp4"
   ],
   "source_video_count": 30,
-  "template_video_count": 30,
-  "template_sample_count": 30,
-  "template_signer_count": 16,
+  "template_video_count": 40,
+  "template_sample_count": 40,
+  "template_signer_count": 22,
   "aggregation_method": "signer_balanced_wrist_phases_dtw_band_20_palm_canonical_curvature_bounded_curvature_range_body_scaled_anchor_class_d_clip_loo",
   "image_mirrored": false,
   "preprocess_options": {

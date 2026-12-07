@@ -57,6 +57,14 @@ def create_ai_router():
     async def word(request: Request):
         return await forward("POST", "/api/v1/ai/predict/word", json=await request.json())
 
+    @router.post("/words/errors")
+    async def word_errors(request: Request):
+        return await forward("POST", "/api/v1/ai/words/errors", json=await request.json())
+
+    @router.post("/words/feedback")
+    async def word_feedback(request: Request):
+        return await forward("POST", "/api/v1/ai/words/feedback", json=await request.json())
+
     # Body giống /predict/attempt + mode + history. Bên giữ history (hiện là FE,
     # theo phương án B) gửi history của lượt trước và lưu lại response["history"].
     # Không thêm trường nào khác: AI chỉ nhận đúng schema trong openapi.json.

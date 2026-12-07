@@ -38,6 +38,7 @@ def evaluate_attempt(
     max_feedbacks=None,
     generator=generate_feedback,
     component_results=None,
+    error_infos=None,
 ):
     """Xử lý một lượt thử. Không sửa history truyền vào.
 
@@ -67,7 +68,8 @@ def evaluate_attempt(
 
     out = update_error_history(history, component_results, initial_levels)
 
-    error_infos = error_infos_from_detection(detection)
+    if error_infos is None:
+        error_infos = error_infos_from_detection(detection)
     feedbacks = []
     for component, level in out["feedback_levels"].items():
         chosen_level = 1 if mode == "fixed" else level

@@ -36,6 +36,8 @@ from errors.error_detection_dynamic import (
 from errors.movement import N_MOVEMENT_FEATURES, get_movement_features
 from errors.threshold_config import (
     GENERATED_FAMILIES,
+    GEOMETRIC_OUTLIER_MAD_MULTIPLIER,
+    GEOMETRIC_SEVERE_MIN_RATIO,
     GEOMETRIC_THRESHOLD_MIN_SIGNERS,
     GEOMETRIC_THRESHOLD_PERCENTILES,
 )
@@ -645,14 +647,30 @@ def _stable_geometric_features(signer_residuals):
         values = values[np.isfinite(values) & (values >= 0)]
         if len(values) < GEOMETRIC_THRESHOLD_MIN_SIGNERS:
             continue
+        median = float(np.median(values))
+        mad = float(np.median(np.abs(values - median)))
+        sigma = 1.4826 * mad
+        clean = values
+        if sigma > 0:
+            fence = median + GEOMETRIC_OUTLIER_MAD_MULTIPLIER * sigma
+            inliers = values[values <= fence]
+            clean = (
+                inliers
+                if len(inliers) >= GEOMETRIC_THRESHOLD_MIN_SIGNERS - 1
+                else np.minimum(values, fence)
+            )
         threshold, severe_threshold = np.percentile(
-            values, GEOMETRIC_THRESHOLD_PERCENTILES
+            clean, GEOMETRIC_THRESHOLD_PERCENTILES
         )
         if threshold <= 0 or not np.isfinite(severe_threshold):
             continue
+        severe_threshold = max(
+            float(severe_threshold),
+            float(threshold) * GEOMETRIC_SEVERE_MIN_RATIO,
+        )
         stable[feature] = {
             "threshold": float(threshold),
-            "severe_threshold": float(max(threshold, severe_threshold)),
+            "severe_threshold": float(severe_threshold),
             "signer_count": int(len(values)),
             "source": "signer_loo_positive_residual_percentiles",
         }

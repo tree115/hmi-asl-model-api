@@ -16,9 +16,11 @@ class MeasurementThreshold:
 FACE_REFERENCE_MAX_DISTANCE = 0.20
 
 # The scoring sidecar stores native-unit residual statistics from this version.
-SCORING_CACHE_VERSION = 19
-GEOMETRIC_THRESHOLD_PERCENTILES = (90.0, 99.0)
+SCORING_CACHE_VERSION = 20
+GEOMETRIC_THRESHOLD_PERCENTILES = (95.0, 99.5)
 GEOMETRIC_THRESHOLD_MIN_SIGNERS = 5
+GEOMETRIC_OUTLIER_MAD_MULTIPLIER = 6.0
+GEOMETRIC_SEVERE_MIN_RATIO = 1.75
 
 HAND_VERTICAL_LANDMARKS = (
     "wrist",
@@ -49,10 +51,10 @@ _INTER_HAND_DISTANCE = MeasurementFamily(
     "location", None, SHOULDER_UNITS, MeasurementThreshold(0.05, maximum_delta=0.35)
 )
 _WRIST_VELOCITY = MeasurementFamily(
-    "movement", None, "normalized_per_second", MeasurementThreshold(1.50, maximum_delta=4.0)
+    "movement", None, "normalized_per_second", MeasurementThreshold(1.50, minimum_seconds=0.16, maximum_delta=4.0)
 )
 _DISPLACEMENT = MeasurementFamily(
-    "trajectory", None, "normalized", MeasurementThreshold(0.25, maximum_delta=0.55)
+    "trajectory", None, "normalized", MeasurementThreshold(0.25, minimum_seconds=0.16, maximum_delta=0.55)
 )
 
 # Entries with no operation use existing feature columns.
@@ -79,6 +81,9 @@ GENERATED_FAMILIES = {
     # V2 represents elbow angle as a fraction of 180 degrees.
     "elbow_angle": MeasurementFamily(
         "orientation", None, "normalized", MeasurementThreshold(0.10, maximum_delta=0.25)
+    ),
+    "forearm_orientation": MeasurementFamily(
+        "orientation", None, "normalized", MeasurementThreshold(0.25, minimum_seconds=0.20, maximum_delta=0.80)
     ),
     "wrist_velocity_x": _WRIST_VELOCITY,
     "wrist_velocity_y": _WRIST_VELOCITY,

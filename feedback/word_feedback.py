@@ -76,11 +76,14 @@ def word_key(label):
 
 def word_detection_usable(detection):
     """False khi detection không đủ dữ liệu để chấm (thiếu tay, quá ngắn...)."""
-    return bool(
-        detection
-        and detection.get("components")
-        and detection.get("feedback_status") != "insufficient_data"
-        and detection.get("score") is not None
+    if not detection or detection.get("feedback_status") == "insufficient_data":
+        return False
+    comps = detection.get("components") or {}
+    return any(
+        WORD_GROUP_TO_COMPONENT.get(g) is not None
+        and info
+        and info.get("score") is not None
+        for g, info in comps.items()
     )
 
 
@@ -111,12 +114,43 @@ def word_component_results(detection):
     return results
 
 
+SAFE_FALLBACK_HINT = "Xem lại video mẫu rồi thử lần nữa nhé."
+
+_SEVERITY_SCORE = {"minor": 1, "moderate": 2, "major": 3}
+
+
+def _component_deviations(detection, component):
+    devs = []
+    for group, info in ((detection or {}).get("components") or {}).items():
+        if WORD_GROUP_TO_COMPONENT.get(group) != component or not info:
+            continue
+        for item in info.get("deviations") or []:
+            if item.get("status") == "possible_error":
+                devs.append(item)
+    return devs
+
+
+def _component_rank_key(detection, component, score, z_strength):
+    errors = _confirmed_errors(detection, component)
+    sev = max((_SEVERITY_SCORE.get(e.get("severity"), 0) for e in errors), default=0)
+    devs = _component_deviations(detection, component)
+    ratios = []
+    for d in devs:
+        thr = d.get("geometric_threshold")
+        delta = d.get("delta")
+        if isinstance(thr, (int, float)) and thr > 0 and isinstance(delta, (int, float)):
+            ratios.append(min(abs(float(delta)) / float(thr), 6.0))
+    ratio = max(ratios, default=0.0)
+    # Khi không có ngưỡng hình học (vd fixture test), dựa vào |z| và điểm thấp nhất.
+    return (-sev, -round(ratio, 4), -round(z_strength, 4), score)
+
+
 def primary_word_component(detection):
     """(results, suppressed) khi classifier đã thấy lượt này SAI từ.
 
     Giống chữ cái: chỉ tính SAI một thành phần chính để không dồn 3-4 lỗi lên trẻ.
-    - Có thành phần detection xác nhận lỗi: chọn cái lệch nặng nhất (|z| lớn nhất,
-      hoà thì điểm thấp hơn).
+    - Có thành phần detection xác nhận lỗi: ưu tiên mức độ nặng (severity), tỷ lệ
+      vượt ngưỡng hình học (|delta|/threshold), rồi đến |z| và điểm thấp hơn.
     - Không có: chọn thành phần điểm thấp nhất (detection thấy lệch nhiều nhất).
     Thành phần lệch khác bị "bỏ qua" (suppressed): không cập nhật lịch sử.
     """
@@ -133,12 +167,80 @@ def primary_word_component(detection):
     if not scores:
         return {}, []
     if confirmed:
-        ranked = sorted(confirmed, key=lambda c: (-confirmed[c], scores[c]))
+        ranked = sorted(
+            confirmed,
+            key=lambda c: _component_rank_key(detection, c, scores[c], confirmed[c]),
+        )
     else:
         ranked = sorted(scores, key=lambda c: scores[c])
     primary = ranked[0]
     results = {c: c != primary for c in scores if c == primary or c not in confirmed}
     return results, [c for c in ranked[1:] if c in confirmed]
+
+
+def safe_word_diagnosis(detection, target):
+    """Chẩn đoán an toàn cho từ khi classifier đã xác nhận làm SAI từ.
+
+    Chỉ nêu thành phần lỗi cụ thể khi detector xác nhận `possible_error` rõ ràng
+    (moderate/major hoặc vượt >= 1.25x ngưỡng hình học hoặc có lỗi xác nhận từ
+    chẩn đoán). Nếu detector thiếu dữ liệu hoặc tín hiệu yếu, fallback an toàn
+    với gợi ý xem lại mẫu (`specific=False`).
+    """
+    if not word_detection_usable(detection):
+        return {
+            "results": {"M": False},
+            "suppressed": [],
+            "specific": False,
+            "diagnosis_source": "safe_fallback",
+            "safe_hint": SAFE_FALLBACK_HINT,
+            "safe_hint_source": "sign_library" if word_key(target) in WORD_TIPS else "generic",
+        }
+
+    confirmed_groups = [
+        WORD_GROUP_TO_COMPONENT[g]
+        for g, info in (detection.get("components") or {}).items()
+        if WORD_GROUP_TO_COMPONENT.get(g) and (info or {}).get("status") == "possible_error"
+    ]
+    results, suppressed = primary_word_component(detection)
+    primary = next((c for c, ok in results.items() if not ok), None)
+
+    strong = False
+    if primary and primary in confirmed_groups:
+        errors = _confirmed_errors(detection, primary)
+        devs = _component_deviations(detection, primary)
+        has_strong_sev = any(e.get("severity") in ("moderate", "major") for e in errors)
+        has_strong_ratio = any(
+            isinstance(d.get("geometric_threshold"), (int, float))
+            and d["geometric_threshold"] > 0
+            and abs(float(d.get("delta") or 0.0)) >= 1.25 * float(d["geometric_threshold"])
+            for d in devs
+        )
+        # Khi fixture/error không gắn severity hay geometric_threshold (chỉ có |z| >= 3),
+        # vẫn coi là rõ ràng nếu có lỗi xác nhận.
+        has_unscored_error = bool(errors) and all(
+            e.get("severity") is None for e in errors
+        )
+        strong = has_strong_sev or has_strong_ratio or has_unscored_error
+
+    if strong and results:
+        return {
+            "results": results,
+            "suppressed": suppressed,
+            "specific": True,
+            "diagnosis_source": "dynamic_templates",
+            "safe_hint": None,
+            "safe_hint_source": None,
+        }
+
+    fallback_comp = primary or "M"
+    return {
+        "results": {c: c != fallback_comp for c in results} if results else {fallback_comp: False},
+        "suppressed": [],
+        "specific": False,
+        "diagnosis_source": "safe_fallback",
+        "safe_hint": SAFE_FALLBACK_HINT,
+        "safe_hint_source": "sign_library" if word_key(target) in WORD_TIPS else "generic",
+    }
 
 
 def _confirmed_errors(detection, component):

@@ -158,9 +158,9 @@
     "dataset\\popsign\\thankyou\\gtsignstudy4a.8050-thankyou-2023_01_30_17_23_38.367-0.mp4"
   ],
   "source_video_count": 30,
-  "template_video_count": 30,
-  "template_sample_count": 30,
-  "template_signer_count": 20,
+  "template_video_count": 40,
+  "template_sample_count": 40,
+  "template_signer_count": 27,
   "aggregation_method": "signer_balanced_dtw_palm_canonical_v2",
   "image_mirrored": false,
   "preprocess_options": {
