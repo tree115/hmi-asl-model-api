@@ -1,0 +1,596 @@
+{
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "client_attempt_id": "demo-0001",
+  "target_label": "D",
+  "mode": "adaptive",
+  "status": "has_errors",
+  "reason": null,
+  "is_correct": false,
+  "recognition": {
+    "status": "recognized",
+    "predicted_label": "A",
+    "matches_target": false,
+    "model_confidence": 0.9979076385498047,
+    "stability": 1.0,
+    "model_version": "onnx-alphabet-45ff2c0e2692+motion-v4",
+    "recognition_method": "static_classifier"
+  },
+  "diagnosis_source": "feature_templates",
+  "results": {
+    "H": "wrong"
+  },
+  "suppressed_components": [
+    "O",
+    "L"
+  ],
+  "feedbacks": [
+    {
+      "component": "H",
+      "error_type": "handshape",
+      "level": 1,
+      "message": "Gần được rồi! Hình bàn tay chưa giống mẫu.",
+      "hint": "Hình như bạn đang làm chữ A, chưa phải chữ D. Hãy duỗi thẳng ngón trỏ.",
+      "hint_source": "deviation",
+      "details": {
+        "feature": "index_pip_inner_angle",
+        "finger": "index",
+        "reference": 176.0793,
+        "actual": 0.3924,
+        "delta": -175.6868,
+        "unit": "degree",
+        "z_score": -48.8
+      },
+      "visual": null,
+      "steps": null,
+      "highlight_landmarks": [
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ],
+  "feedback_level": 1,
+  "errors": [
+    {
+      "type": "handshape",
+      "severity": "high",
+      "details": "L1: Gần được rồi! Hình bàn tay chưa giống mẫu. Hình như bạn đang làm chữ A, chưa phải chữ D. Hãy duỗi thẳng ngón trỏ."
+    }
+  ],
+  "needs_review": [],
+  "history": {
+    "H": {
+      "level": 1,
+      "wrong_streak": 1,
+      "correct_streak": 0,
+      "total_wrong": 1,
+      "total_correct": 0,
+      "last_result": "wrong",
+      "needs_review": false,
+      "attempts": 1,
+      "recent": [
+        "wrong"
+      ],
+      "last_feedback_level": 1,
+      "feedbacks_shown": 1,
+      "corrections": 0,
+      "fixed_after_level": {}
+    }
+  },
+  "history_summary": [
+    {
+      "component": "H",
+      "error_type": "handshape",
+      "name": "Hình dạng bàn tay",
+      "level": 1,
+      "wrong_streak": 1,
+      "correct_streak": 0,
+      "total_wrong": 1,
+      "total_correct": 0,
+      "attempts": 1,
+      "recent": [
+        "wrong"
+      ],
+      "feedbacks_shown": 1,
+      "corrections": 0,
+      "needs_review": false,
+      "progress": "new_error",
+      "progress_label": "Lỗi mới"
+    },
+    {
+      "component": "L",
+      "error_type": "location",
+      "name": "Vị trí bàn tay",
+      "level": null,
+      "wrong_streak": 0,
+      "correct_streak": 0,
+      "total_wrong": 0,
+      "total_correct": 0,
+      "attempts": 0,
+      "recent": [],
+      "feedbacks_shown": 0,
+      "corrections": 0,
+      "needs_review": false,
+      "progress": "no_data",
+      "progress_label": "Chưa có dữ liệu"
+    },
+    {
+      "component": "O",
+      "error_type": "orientation",
+      "name": "Hướng bàn tay",
+      "level": null,
+      "wrong_streak": 0,
+      "correct_streak": 0,
+      "total_wrong": 0,
+      "total_correct": 0,
+      "attempts": 0,
+      "recent": [],
+      "feedbacks_shown": 0,
+      "corrections": 0,
+      "needs_review": false,
+      "progress": "no_data",
+      "progress_label": "Chưa có dữ liệu"
+    },
+    {
+      "component": "M",
+      "error_type": "movement",
+      "name": "Chuyển động",
+      "level": null,
+      "wrong_streak": 0,
+      "correct_streak": 0,
+      "total_wrong": 0,
+      "total_correct": 0,
+      "attempts": 0,
+      "recent": [],
+      "feedbacks_shown": 0,
+      "corrections": 0,
+      "needs_review": false,
+      "progress": "no_data",
+      "progress_label": "Chưa có dữ liệu"
+    }
+  ],
+  "detection": {
+    "components": {
+      "handshape": {
+        "score": 34.5,
+        "deviations": [
+          {
+            "feature": "index_pip_inner_angle",
+            "finger": "index",
+            "reference": 176.0793,
+            "actual": 0.3924,
+            "delta": -175.6868,
+            "unit": "degree",
+            "z_score": -48.8
+          },
+          {
+            "feature": "index_pip_angle",
+            "finger": "index",
+            "reference": 175.1299,
+            "actual": 1.8328,
+            "delta": -173.2971,
+            "unit": "degree",
+            "z_score": -48.14
+          },
+          {
+            "feature": "index_mcp_angle",
+            "finger": "index",
+            "reference": 164.1975,
+            "actual": 19.2939,
+            "delta": -144.9036,
+            "unit": "degree",
+            "z_score": -21.02
+          },
+          {
+            "feature": "wrist_index_distance",
+            "finger": "index",
+            "reference": 1.9053,
+            "actual": 0.7848,
+            "delta": -1.1206,
+            "unit": "palm_ratio",
+            "z_score": -18.09
+          },
+          {
+            "feature": "thumb_middle_distance",
+            "finger": "thumb_middle",
+            "reference": 0.124,
+            "actual": 1.009,
+            "delta": 0.8851,
+            "unit": "palm_ratio",
+            "z_score": 12.97
+          },
+          {
+            "feature": "thumb_ring_distance",
+            "finger": "thumb_ring",
+            "reference": 0.1864,
+            "actual": 1.205,
+            "delta": 1.0186,
+            "unit": "palm_ratio",
+            "z_score": 11.8
+          },
+          {
+            "feature": "thumb_pinky_distance",
+            "finger": "thumb_pinky",
+            "reference": 0.3391,
+            "actual": 1.3237,
+            "delta": 0.9846,
+            "unit": "palm_ratio",
+            "z_score": 8.36
+          },
+          {
+            "feature": "thumb_pinky_angle",
+            "finger": "thumb_pinky",
+            "reference": 26.1409,
+            "actual": 177.011,
+            "delta": 150.8702,
+            "unit": "degree",
+            "z_score": 7.36
+          },
+          {
+            "feature": "index_middle_distance",
+            "finger": "index_middle",
+            "reference": 1.0002,
+            "actual": 0.2512,
+            "delta": -0.749,
+            "unit": "palm_ratio",
+            "z_score": -6.28
+          },
+          {
+            "feature": "index_ring_distance",
+            "finger": "index_ring",
+            "reference": 1.0993,
+            "actual": 0.4644,
+            "delta": -0.635,
+            "unit": "palm_ratio",
+            "z_score": -6.12
+          },
+          {
+            "feature": "index_pinky_spread_angle",
+            "finger": "index_pinky",
+            "reference": 23.4234,
+            "actual": 53.7569,
+            "delta": 30.3336,
+            "unit": "degree",
+            "z_score": 5.0
+          },
+          {
+            "feature": "wrist_thumb_distance",
+            "finger": "thumb",
+            "reference": 0.9539,
+            "actual": 1.5592,
+            "delta": 0.6052,
+            "unit": "palm_ratio",
+            "z_score": 3.7
+          },
+          {
+            "feature": "index_pinky_distance",
+            "finger": "index_pinky",
+            "reference": 1.1354,
+            "actual": 0.633,
+            "delta": -0.5024,
+            "unit": "palm_ratio",
+            "z_score": -3.55
+          },
+          {
+            "feature": "pinky_mcp_angle",
+            "finger": "pinky",
+            "reference": 82.2868,
+            "actual": 4.2955,
+            "delta": -77.9913,
+            "unit": "degree",
+            "z_score": -3.27
+          },
+          {
+            "feature": "index_middle_angle",
+            "finger": "index_middle",
+            "reference": 109.4233,
+            "actual": 20.1476,
+            "delta": -89.2757,
+            "unit": "degree",
+            "z_score": -3.08
+          },
+          {
+            "feature": "wrist_ring_distance",
+            "finger": "ring",
+            "reference": 0.9178,
+            "actual": 0.4056,
+            "delta": -0.5122,
+            "unit": "palm_ratio",
+            "z_score": -3.02
+          },
+          {
+            "feature": "wrist_pinky_distance",
+            "finger": "pinky",
+            "reference": 0.9182,
+            "actual": 0.4588,
+            "delta": -0.4595,
+            "unit": "palm_ratio",
+            "z_score": -2.78
+          },
+          {
+            "feature": "thumb_index_distance",
+            "finger": "thumb_index",
+            "reference": 1.0692,
+            "actual": 0.7755,
+            "delta": -0.2936,
+            "unit": "palm_ratio",
+            "z_score": -2.76
+          },
+          {
+            "feature": "wrist_middle_distance",
+            "finger": "middle",
+            "reference": 0.989,
+            "actual": 0.5563,
+            "delta": -0.4327,
+            "unit": "palm_ratio",
+            "z_score": -2.44
+          },
+          {
+            "feature": "pinky_dip_angle",
+            "finger": "pinky",
+            "reference": 158.4292,
+            "actual": 178.1306,
+            "delta": 19.7014,
+            "unit": "degree",
+            "z_score": 2.04
+          }
+        ],
+        "strength": 48.47,
+        "fingers": {
+          "thumb": {
+            "score": 25.0,
+            "max_abs_z": 12.97
+          },
+          "index": {
+            "score": 16.3,
+            "max_abs_z": 48.8
+          },
+          "middle": {
+            "score": 42.9,
+            "max_abs_z": 12.97
+          },
+          "ring": {
+            "score": 46.1,
+            "max_abs_z": 11.8
+          },
+          "pinky": {
+            "score": 35.0,
+            "max_abs_z": 8.36
+          }
+        },
+        "similar_label": "A"
+      },
+      "orientation": {
+        "score": 32.4,
+        "deviations": [
+          {
+            "feature": "palm_roll_sin",
+            "reference": 0.0176,
+            "actual": 0.4823,
+            "delta": 0.4647,
+            "unit": "unitless",
+            "z_score": 3.92
+          },
+          {
+            "feature": "palm_horizontal_axis_y",
+            "reference": 0.3987,
+            "actual": -0.1148,
+            "delta": -0.5135,
+            "unit": "unitless",
+            "z_score": -2.87
+          },
+          {
+            "feature": "palm_roll_cos",
+            "reference": 0.9927,
+            "actual": 0.876,
+            "delta": -0.1167,
+            "unit": "unitless",
+            "z_score": -2.33
+          }
+        ],
+        "strength": 3.39,
+        "angle_3d": {
+          "normal_deviation_deg": 3.3,
+          "finger_deviation_deg": 27.2,
+          "threshold_normal_deg": 20.0,
+          "threshold_finger_deg": 20.0,
+          "accepted": false,
+          "excess": 1.36,
+          "main_axis": "fingers",
+          "learner": {
+            "palm_normal": [
+              0.135,
+              0.165,
+              -0.977
+            ],
+            "finger_direction": [
+              0.481,
+              -0.873,
+              -0.081
+            ],
+            "angles_deg": {
+              "roll": 28.8,
+              "pitch": 4.6,
+              "yaw": 7.9
+            },
+            "palm": "lòng bàn tay hướng ra trước",
+            "fingers": "các ngón chỉ lên"
+          },
+          "reference": {
+            "palm_normal": [
+              0.133,
+              0.108,
+              -0.985
+            ],
+            "finger_direction": [
+              0.026,
+              -0.995,
+              -0.1
+            ],
+            "angles_deg": {
+              "roll": 1.5,
+              "pitch": 5.7,
+              "yaw": 7.7
+            },
+            "palm": "lòng bàn tay hướng ra trước",
+            "fingers": "các ngón chỉ lên"
+          }
+        }
+      },
+      "location": {
+        "score": 19.5,
+        "deviations": [
+          {
+            "feature": "wrist_x",
+            "reference": 0.4761,
+            "actual": 0.1929,
+            "delta": -0.2832,
+            "unit": "normalized_coordinate",
+            "z_score": -3.86
+          },
+          {
+            "feature": "wrist_y",
+            "reference": 0.85,
+            "actual": 0.8019,
+            "delta": -0.0481,
+            "unit": "normalized_coordinate",
+            "z_score": -2.41
+          }
+        ],
+        "strength": 3.14
+      }
+    },
+    "score": 31.4
+  },
+  "similar_sign": {
+    "label": "A",
+    "confidence": 0.998,
+    "message": "Hình như bạn đang làm chữ A, chưa phải chữ D."
+  },
+  "descriptors": {
+    "learner": {
+      "frames_used": 15,
+      "handshape": {
+        "vector": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "label": "nắm tay",
+        "per_finger": {
+          "thumb": {
+            "extended": 0,
+            "median_angle_deg": 130.9,
+            "threshold_deg": 140.0,
+            "flips_raw": 0,
+            "flips_filtered": 0
+          },
+          "index": {
+            "extended": 0,
+            "median_angle_deg": 1.8,
+            "threshold_deg": 128.0,
+            "flips_raw": 0,
+            "flips_filtered": 0
+          },
+          "middle": {
+            "extended": 0,
+            "median_angle_deg": 10.8,
+            "threshold_deg": 120.0,
+            "flips_raw": 0,
+            "flips_filtered": 0
+          },
+          "ring": {
+            "extended": 0,
+            "median_angle_deg": 15.1,
+            "threshold_deg": 150.0,
+            "flips_raw": 0,
+            "flips_filtered": 0
+          },
+          "pinky": {
+            "extended": 0,
+            "median_angle_deg": 33.9,
+            "threshold_deg": 150.0,
+            "flips_raw": 0,
+            "flips_filtered": 0
+          }
+        }
+      },
+      "location": {
+        "wrist": [
+          0.442,
+          0.586
+        ],
+        "palm_center": [
+          0.546,
+          0.325
+        ],
+        "label": "trên, chính giữa"
+      },
+      "movement": null,
+      "orientation": {
+        "palm_normal": [
+          0.135,
+          0.165,
+          -0.977
+        ],
+        "finger_direction": [
+          0.481,
+          -0.873,
+          -0.081
+        ],
+        "angles_deg": {
+          "roll": 28.8,
+          "pitch": 4.6,
+          "yaw": 7.9
+        },
+        "palm": "lòng bàn tay hướng ra trước",
+        "fingers": "các ngón chỉ lên"
+      }
+    },
+    "reference": {
+      "handshape": {
+        "vector": [
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "label": "chỉ ngón trỏ",
+        "median_angle_deg": {
+          "thumb": 121.8,
+          "index": 175.1,
+          "middle": 27.1,
+          "ring": 28.0,
+          "pinky": 43.7
+        }
+      },
+      "finger_mismatch": [
+        "index"
+      ],
+      "orientation": {
+        "palm_normal": [
+          0.133,
+          0.108,
+          -0.985
+        ],
+        "finger_direction": [
+          0.026,
+          -0.995,
+          -0.1
+        ],
+        "angles_deg": {
+          "roll": 1.5,
+          "pitch": 5.7,
+          "yaw": 7.7
+        },
+        "palm": "lòng bàn tay hướng ra trước",
+        "fingers": "các ngón chỉ lên"
+      }
+    }
+  },
+  "feedback_version": "feedback-l1-v6"
+}

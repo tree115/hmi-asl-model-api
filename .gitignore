@@ -16,3 +16,7 @@ reports/
 .DS_Store
 /dataset/popsign/
 /dataset/raw/
+*.mp4
+
+# Dữ liệu sinh ra khi tạo mẫu chuẩn
+data/*.features.npz

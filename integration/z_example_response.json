@@ -1,5 +1,5 @@
 {
-  "request_id": "c4d5cae0-7e67-4e52-964d-2861f13476a7",
+  "request_id": "8648ab6a-fc08-4c3d-9a58-fc546e340f02",
   "model_version": "onnx-alphabet-45ff2c0e2692+motion-v4",
   "feature_version": "skeleton_rgb96_canvas192_fill07_pixel_aspect_v1",
   "status": "recognized",
@@ -14,7 +14,7 @@
   "error_type": null,
   "diagnosis_supported": false,
   "update_error_history": false,
-  "processing_ms": 453.7572999834083,
+  "processing_ms": 410.96966597251594,
   "recognition_method": "trajectory_rules_v4",
   "motion_details": {
     "version": "trajectory_rules_v4",
@@ -277,11 +277,11 @@
         },
         {
           "label": "Q",
-          "score": 6.170562301122118e-06
+          "score": 6.17054820395424e-06
         },
         {
           "label": "C",
-          "score": 2.007191824304755e-06
+          "score": 2.0072013739991235e-06
         }
       ],
       "semantics": "Static handshape scores only; not motion confidence"
