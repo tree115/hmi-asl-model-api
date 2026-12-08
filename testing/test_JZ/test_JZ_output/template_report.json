@@ -1,0 +1,16 @@
+{
+  "status": "ok",
+  "template_cache": {
+    "path": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\jz_templates\\jz_planar_j_new.npz",
+    "available": true,
+    "reused": false,
+    "labels": [
+      "J"
+    ],
+    "preprocessing": {
+      "handedness_normalized": true,
+      "coordinate_system": "unmirrored_image_axes"
+    },
+    "training_report": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\jz_templates\\jz_planar_j_new.report.json"
+  }
+}

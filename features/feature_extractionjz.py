@@ -6,6 +6,7 @@ from numbers import Real
 import numpy as np
 
 from ai.motion import fit_z
+from features.jz_planar import j_geometry, measure, median_tip_path
 from errors.handshape import HANDSHAPE_FEATURES
 from errors.orientation import ORIENTATION_FEATURES
 from features.feature_extraction import (
@@ -124,7 +125,7 @@ def _movement_window(tips, times):
     return slice(start, stop)
 
 
-def _movement_features(track, times, target_frames):
+def _movement_features(track, times, target_frames, frame_offsets):
     displacements = np.diff(track, axis=0)
     distances = np.linalg.norm(displacements, axis=1)
     elapsed = np.diff(times)
@@ -154,7 +155,7 @@ def _movement_features(track, times, target_frames):
 
     return {
         "trajectory": sampled,
-        "source_frames": np.rint(source_frames).astype(int),
+        "source_frames": np.rint(np.interp(source_frames, np.arange(len(track)), frame_offsets)).astype(int),
         "segment_directions": directions,
         "large_turn_count": int(large_turns),
         "signed_turn_radians": float(turns.sum()),
@@ -284,16 +285,16 @@ def extract_jz_features(
             pose_pixels[:, :, 0] = image_width - pose_pixels[:, :, 0]
             pose_pixels[:, [11, 12]] = pose_pixels[:, [12, 11]]
 
-    hand_coverage = float(np.isfinite(pixels).all(axis=(1, 2)).mean())
+    observed = np.isfinite(pixels).all(axis=(1, 2))
+    hand_coverage = float(observed.mean())
     pixels, interpolated_count = _interpolate_hand_gaps(pixels, times)
-    tracked = np.flatnonzero(np.isfinite(pixels).all(axis=(1, 2)))
-    tracked_window = slice(int(tracked[0]), int(tracked[-1]) + 1)
+    tracked = np.flatnonzero(observed)
     if tracked.size < 3:
         raise TrackingError("insufficient_hand_tracking")
-    pixels = pixels[tracked_window]
-    times = times[tracked_window]
+    pixels = pixels[tracked]
+    times = times[tracked]
     if pose_pixels is not None:
-        pose_pixels = pose_pixels[tracked_window]
+        pose_pixels = pose_pixels[tracked]
 
     palm_lengths = np.linalg.norm(
         pixels[:, _PALM_ANCHORS] - pixels[:, :1], axis=2
@@ -304,7 +305,29 @@ def extract_jz_features(
     scale = float(np.median(valid_lengths))
 
     tips = pixels[:, list(_FINGERTIPS.values())] / scale
-    window = _movement_window(tips, (times - times[0]) / 1000.0)
+    seconds = (times - times[0]) / 1000.0
+    if label is None:
+        window = _movement_window(tips, seconds)
+    else:
+        tip_pixels = median_tip_path(pixels[:, TIP_LANDMARKS[label]])
+        window = _movement_window((tip_pixels / scale)[:, None, :], seconds)
+        if label == "J":
+            # The recognition thresholds use projected hand size, not palm length.
+            size = max(float(np.median(np.ptp(pixels, axis=1).max(axis=1))), _EPSILON)
+            path = tip_pixels / size
+            for i in range(window.start + 2, window.stop - 1):
+                low, descent, hook = j_geometry(path[window.start:i+1])
+                if low == 0 or descent < .20 or hook < .12:
+                    continue
+                end = int(np.searchsorted(seconds, seconds[i] + .15))
+                if end >= window.stop or np.any(np.diff(tracked[i:end+1]) != 1):
+                    continue
+                if np.max(np.linalg.norm(path[i:end+1] - path[i], axis=1)) <= .04:
+                    window = slice(window.start, i+1)
+                    break
+    source_ids = tracked[window]
+    if len(source_ids) < 3:
+        raise TrackingError("insufficient_observed_motion_frames")
     times = times[window]
     time_seconds = (times - times[0]) / 1000.0
     sample_times = np.linspace(times[0], times[-1], target_frames)
@@ -339,9 +362,10 @@ def extract_jz_features(
     for index, name in enumerate(_FINGERTIPS):
         tip = tips[window, index]
         tracks[name] = _smooth_track(tip - tip[0])
-        motion[name] = _movement_features(tracks[name], time_seconds, target_frames)
+        motion[name] = _movement_features(tracks[name], time_seconds, target_frames, source_ids - source_ids[0])
 
     features = {
+        "planar": measure(pixels[window], times, target_frames),
         "feature_version": FEATURE_VERSION,
         "preprocessing": {
             "handedness": handedness,
@@ -360,13 +384,12 @@ def extract_jz_features(
             "shoulder" if use_shoulders else "image"
         ),
         "movement": motion,
-        "segment_start_frame": tracked_window.start + window.start,
-        "segment_end_frame": tracked_window.start + window.stop - 1,
+        "segment_start_frame": int(source_ids[0]),
+        "segment_end_frame": int(source_ids[-1]),
         "interpolated_frames": interpolated_count,
+        "unobserved_frames": np.flatnonzero(~observed),
         "hand_coverage": hand_coverage,
-        "source_frames": tracked_window.start + window.start + np.rint(
-            np.interp(sample_times, times, np.arange(len(times)))
-        ).astype(int),
+        "source_frames": np.rint(np.interp(sample_times, times, source_ids)).astype(int),
         "duration_seconds": float(time_seconds[-1]),
         "palm_scale_pixels": scale,
         "target_frames": target_frames,

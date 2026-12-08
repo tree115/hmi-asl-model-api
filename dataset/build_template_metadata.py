@@ -1,6 +1,6 @@
 """Build or update the shared PopSign template archive from raw/video/<sign>."""
 
-# do tải riêng lẻ từng vkis tự nên xây dựng hàm tổng hợp feature đã trích xuất
+# do tải riêng lẻ từng video tự nên xây dựng hàm tổng hợp feature đã trích xuất
 import json
 import sys
 from pathlib import Path

@@ -13,7 +13,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from errors.jz_coaching import RETRY
 from fastapi.exceptions import RequestValidationError
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
@@ -59,6 +60,7 @@ class Candidate(BaseModel):
 
 
 class Frame(BaseModel):
+    landmark_confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     handedness: Literal["Left", "Right"] | None = None
     timestamp_ms: float = Field(ge=0, allow_inf_nan=False)
     landmarks: (
@@ -129,12 +131,20 @@ def _load_jz_reference(path, modified_ns):
 
 
 def _jz_feedback(payload, target):
+    reliable = [frame.landmarks if frame.landmark_confidence is None or frame.landmark_confidence >= .6
+                else None for frame in payload.frames]
+    reliable = [hand if hand is None or all(0 <= x <= 1 and 0 <= y <= 1 for x, y, _ in hand)
+                else None for hand in reliable]
+    if sum(hand is not None for hand in reliable) < .85 * len(reliable):
+        return {"status": "retry", "reason": "tracking_error", "message": RETRY,
+                "score": None, "learner_feedback": []}
     template_path = os.environ.get("AI_JZ_TEMPLATE_DATA")
     try:
         directory = Path(__file__).resolve().parents[1] / "dataset" / "jz_templates"
         shared = directory / f"jz_templates_sample_v{JZ_SCHEMA_VERSION}.npz"
+        planar = directory / f"jz_planar_{target.lower()}.npz"
         path = Path(template_path).resolve() if template_path else (
-            shared if shared.is_file() else directory / f"jz_template_{target.lower()}_v{JZ_SCHEMA_VERSION}.npz"
+            planar if planar.is_file() else shared if shared.is_file() else directory / f"jz_template_{target.lower()}_v{JZ_SCHEMA_VERSION}.npz"
         )
         templates = _load_jz_reference(str(path), path.stat().st_mtime_ns)
     except FileNotFoundError:
@@ -144,8 +154,8 @@ def _jz_feedback(payload, target):
     if target not in templates["labels"]:
         return {"status": "unavailable", "reason": "template_target_not_found"}
 
-    hands = {frame.handedness for frame in payload.frames
-             if frame.landmarks is not None and frame.handedness is not None}
+    hands = {frame.handedness for frame, points in zip(payload.frames, reliable)
+             if points is not None and frame.handedness is not None}
     if len(hands) > 1:
         return {"status": "unavailable", "reason": "hand_changed_retry"}
 
@@ -155,7 +165,7 @@ def _jz_feedback(payload, target):
         return {"status": "unavailable", "reason": "handedness_required"}
     try:
         features = extract_jz_features(
-            [frame.landmarks for frame in payload.frames],
+            reliable,
             [frame.timestamp_ms for frame in payload.frames],
             label=target,
             image_width=payload.image_width,
@@ -164,10 +174,18 @@ def _jz_feedback(payload, target):
             handedness=None if normalization is False else hand,
         )
     except TrackingError as exc:
-        return {"status": "unavailable", "reason": "tracking_error", "detail": str(exc)}
+        return {"status": "retry", "reason": "tracking_error", "detail": str(exc),
+                "message": RETRY, "score": None, "learner_feedback": []}
     except ValueError:
-        return {"status": "unavailable", "reason": "invalid_landmarks"}
-    return detect_jz_errors(features, target, templates)
+        return {"status": "retry", "reason": "invalid_landmarks", "message": RETRY,
+                "score": None, "learner_feedback": []}
+    report = detect_jz_errors(features, target, templates)
+    if report.get("learner_feedback") is not None and report["status"] == "ok":
+        # Keep internal diagnostic deviations out of the learner-facing API.
+        return {"label": target, "status": "ok", "score": report["planar_reference_score"],
+                "feedback_mode": "reference_only", "learner_feedback": report["learner_feedback"],
+                "quality": report["quality"]}
+    return report
 
 
 class AttemptPrediction(Prediction):
@@ -458,6 +476,23 @@ async def lifespan(app):
 
 
 app = FastAPI(title="ASL Practice AI", version="0.4.0", lifespan=lifespan)
+
+
+@app.get("/api/v1/ai/jz/capture-guide", response_class=HTMLResponse)
+def jz_capture_guide():
+    return """<!doctype html><html lang="vi"><meta charset="utf-8">
+    <title>Khung quay J/Z</title><style>
+    main{max-width:46rem;margin:auto;font:1.2rem system-ui}section{position:relative;background:#222}
+    video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
+    aside{position:absolute;inset:12% 20%;border:3px dashed white;border-radius:1rem}
+    </style><main><h1>Khung quay J/Z</h1><p>Đặt camera cố định, chính diện, nền ít chi tiết.
+    Giữ cả bàn tay trong khung, cùng góc và khoảng cách như mẫu.</p>
+    <section><video autoplay playsinline muted></video><aside></aside></section>
+    <button>Bật camera</button><p role="status"></p></main><script>
+    document.querySelector('button').onclick=async function(){try{
+    document.querySelector('video').srcObject=await navigator.mediaDevices.getUserMedia({video:true});
+    this.disabled=true}catch(e){document.querySelector('[role=status]').textContent=
+    'Không mở được camera. Hãy kiểm tra quyền camera và dùng HTTPS hoặc localhost.'}}</script></html>"""
 origins = os.environ.get(
     "AI_CORS_ORIGINS",
     "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173",

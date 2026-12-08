@@ -10,6 +10,7 @@ from errors.error_detection_dynamic import _align_to_template, _dtw_path
 from errors.handshape import HANDSHAPE_FEATURES
 from errors.orientation import ORIENTATION_FEATURES
 from features.feature_extractionjz import FEATURE_VERSION
+from errors import jz_coaching
 
 SCHEMA_VERSION = 5
 TRAJECTORY_STD_FLOOR = 0.08
@@ -215,6 +216,7 @@ def build_jz_templates(samples, *, trajectory_std_floor=TRAJECTORY_STD_FLOOR):
             if not isinstance(frames, int) or frames < 12:
                 raise ValueError("invalid J/Z sample frame count")
         row = _observations(features, label, frames)
+        row["planar"] = features.get("planar")
         row["signer"] = sample.get("signer_id")
         grouped[label].append(row)
 
@@ -256,6 +258,8 @@ def build_jz_templates(samples, *, trajectory_std_floor=TRAJECTORY_STD_FLOOR):
                     medoid=shoulder_medoid,
                 )
             )
+        if all(row["planar"] is not None for row in rows):
+            reference.update(jz_coaching.profile(rows, label, medoid))
         labels[label] = reference
 
     templates = {
@@ -299,6 +303,14 @@ def _validate_templates(templates):
             if sample_count < 1 or not 0 <= signer_count <= sample_count:
                 raise ValueError("invalid sample or signer count")
             groups = list(_REQUIRED_STATS)
+            if "planar_reference" in reference:
+                _feature_array(reference["planar_reference"], (frames, 10), "planar_reference")
+                lo, hi = _feature_array(reference["aspect_limits"], (2,), "aspect_limits")
+                marks = np.asarray(reference["stroke_marks"])
+                if (lo < 0 or hi <= lo or marks.shape != (3 if label == "J" else 4,)
+                        or marks.dtype.kind not in "iu" or marks[0] != 0
+                        or marks[-1] != frames - 1 or np.any(np.diff(marks.astype(int)) <= 0)):
+                    raise ValueError("invalid planar reference measurements or stroke marks")
             if (
                 "orientation_shoulder_mean" in reference
                 or "orientation_shoulder_std" in reference
@@ -361,11 +373,12 @@ def _issue(code, group, actual, expected, z, threshold, frames, **params):
     }
 
 
-def _sequence_score(actual, reference, std):
-    path, _ = _dtw_path(actual, reference, std)
+def _sequence_score(actual, reference, std, valid=None):
+    indices = np.arange(len(actual)) if valid is None else np.flatnonzero(valid)
+    path, _ = _dtw_path(actual[indices], reference, std)
     matches = [[] for _ in reference]
     for sample, template in path:
-        matches[template].append(sample)
+        matches[template].append(indices[sample])
     aligned = np.stack([actual[indices].mean(axis=0) for indices in matches])
     return (aligned - reference) / std, aligned, matches
 
@@ -385,15 +398,22 @@ def _evaluate(features, target, reference, frame_count, threshold, *, collect_is
     for group in _COMPONENT_WEIGHTS:
         key = orientation_key if group == "orientation" else group
         mean = reference[f"{key}_mean"]
-        z, aligned, matches = _sequence_score(data[key], mean, reference[f"{key}_std"])
+        source = np.asarray(features["source_frames"])
+        missing = features.get("unobserved_frames", [])
+        valid = ~np.isin(source, missing)
+        if group == "trajectory":
+            valid = np.ones(frame_count, dtype=bool)
+            for finger in _FINGERS:
+                offsets = features["movement"][finger]["source_frames"]
+                valid &= ~np.isin(np.asarray(offsets) + start, missing)
+        if not valid.any():
+            components[group] = {"score": None}
+            raise ValueError("insufficient observed frames for comparison")
+        z, aligned, matches = _sequence_score(data[key], mean, reference[f"{key}_std"], valid)
         components[group] = {"score": _score(z)}
         if not collect_issues:
             continue
         for column, metadata in enumerate(FEATURES[group]):
-            step = int(np.argmax(np.abs(z[:, column])))
-            deviation = z[step, column]
-            if abs(deviation) < threshold:
-                continue
             source = features.get("source_frames")
             if group == "trajectory":
                 source = features["movement"][metadata["finger"]].get("source_frames")
@@ -402,9 +422,22 @@ def _evaluate(features, target, reference, frame_count, threshold, *, collect_is
                 else:
                     source = None
             span = whole
-            if source is not None:
-                indices = matches[step]
-                span = [int(source[min(indices)]), int(source[max(indices)])]
+            runs = []
+            for sign in (-1, 1):
+                active = np.flatnonzero(sign * z[:, column] >= threshold)
+                for run in np.split(active, np.flatnonzero(np.diff(active) != 1) + 1):
+                    if len(run) < 2:
+                        continue
+                    observed = np.unique(np.asarray(source)[np.concatenate([matches[k] for k in run])])
+                    if len(observed) >= 3 and not np.any(
+                        (np.asarray(missing) >= observed[0]) & (np.asarray(missing) <= observed[-1])
+                    ):
+                        peak = int(run[np.argmax(np.abs(z[run, column]))])
+                        runs.append((abs(z[peak, column]), peak, [int(observed[0]), int(observed[-1])]))
+            if not runs:
+                continue
+            _, step, span = max(runs)
+            deviation = z[step, column]
             feature = metadata["feature"]
             scale = metadata.get("scale", 1.0)
             issue = _issue(
@@ -495,6 +528,14 @@ def detect_jz_errors(
             raise ValueError(
                 "input handedness normalization does not match the J/Z template"
             )
+    coaching = None
+    planar_score = None
+    if "planar_reference" in reference:
+        planar_result = jz_coaching.feedback(features, reference, target)
+        if planar_result is None:
+            return {"status": "retry", "reason": "capture_quality", "message": jz_coaching.RETRY,
+                    "score": None, "issues": [], "learner_feedback": []}
+        coaching, planar_score = planar_result
     score, components, issues, orientation_key = _evaluate(
         features,
         target,
@@ -551,6 +592,8 @@ def detect_jz_errors(
         "status": "ok",
         "confidence": None,
         "detector_version": DETECTOR_VERSION,
+        "learner_feedback": coaching,
+        "planar_reference_score": planar_score,
         "score": score,
         "passed": passed,
         "error": error,

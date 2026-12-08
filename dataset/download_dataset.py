@@ -8,8 +8,8 @@ import requests
 base = "https://signdata.cc.gatech.edu/data"
 dataset, category = "popsign_v1_0", "game"
 output_dir = pathlib.Path(__file__).resolve().parent / "popsign"
-signs = ["finish"]
-splits = ["test"]
+signs = ["pretend"]
+splits = ["train"]
 VIDEO_LIMIT = 30  # Maximum videos per sign and split. Use None for all.
 
 
