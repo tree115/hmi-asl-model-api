@@ -1,0 +1,84 @@
+{
+  "build_mode": "uncalibrated_reference_only",
+  "label": "J",
+  "target_frames": 45,
+  "reference_count": 37,
+  "reference_videos": [
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\1.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\112.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\113.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\135.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\179.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\213.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\214.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\215.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\216.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\221.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\223.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\226.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\228.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\234.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\236.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\238.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\239.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\240.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\241.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\262.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\264.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\266.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\273.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\284.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\J\\68.avi"
+  ],
+  "reference_errors": [
+    {
+      "video": "dataset\\J\\124.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "dataset\\J\\2.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "dataset\\J\\24.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "dataset\\J\\35.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "dataset\\J\\46.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "dataset\\J\\57.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "image_sequence": "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip6_frames\\J1",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    }
+  ],
+  "preprocessing": {
+    "handedness": null,
+    "image_mirrored": false,
+    "coordinate_system": "unmirrored_image_axes"
+  },
+  "calibrated": false,
+  "reference_image_sequences": [
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip10_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip2_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip2_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip3_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip4_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip4_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip5_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip5_frames\\J2",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip7_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip8_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip9_frames\\J1",
+    "D:\\thanhtuyen\\HCI\\dataset\\SignAlphaSet\\J\\J_clip9_frames\\J2"
+  ],
+  "image_fps": 30.0
+}

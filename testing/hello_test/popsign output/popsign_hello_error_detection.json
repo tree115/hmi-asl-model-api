@@ -1,0 +1,2083 @@
+{
+  "template": "testing\\popsign_hello_template_v2.npz",
+  "split": {
+    "training_sample_count": 19,
+    "validation_sample_count": 6,
+    "validation_signers": [
+      "4a.7007",
+      "4a.8012"
+    ],
+    "seed": 42
+  },
+  "validation": [
+    {
+      "source": "dataset\\popsign\\hello\\4a.7007-hello-2023_01_05_10_42_25.587-0.mp4",
+      "signer_id": "4a.7007",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 58.6,
+            "deviations": [
+              {
+                "feature": "dominant_ring_curvature",
+                "time_step": 20,
+                "reference": 1.0031,
+                "actual": 8.5053,
+                "delta": 7.5023,
+                "unit": "normalized",
+                "z_score": 150.05,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_pinky_curvature",
+                "time_step": 16,
+                "reference": 1.005,
+                "actual": 7.5894,
+                "delta": 6.5844,
+                "unit": "normalized",
+                "z_score": 131.69,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_middle_curvature",
+                "time_step": 14,
+                "reference": 1.001,
+                "actual": 6.2302,
+                "delta": 5.2292,
+                "unit": "normalized",
+                "z_score": 104.58,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 64.1,
+            "deviations": [
+              {
+                "feature": "other_forearm_y",
+                "time_step": 16,
+                "reference": -0.9682,
+                "actual": 0.0572,
+                "delta": 1.0254,
+                "unit": "normalized",
+                "z_score": 18.61,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "other_elbow_angle",
+                "time_step": 16,
+                "reference": 0.9321,
+                "actual": 0.3997,
+                "delta": -0.5324,
+                "unit": "normalized",
+                "z_score": -10.65,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "other_forearm_x",
+                "time_step": 16,
+                "reference": -0.1441,
+                "actual": 0.9984,
+                "delta": 1.1425,
+                "unit": "normalized",
+                "z_score": 5.8,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "location": {
+            "score": 56.7,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_tip_x",
+                "time_step": 13,
+                "reference": -0.2682,
+                "actual": -1.0389,
+                "delta": -0.7707,
+                "unit": "normalized",
+                "z_score": -7.28,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_middle_pip_x",
+                "time_step": 13,
+                "reference": -0.3716,
+                "actual": -1.1061,
+                "delta": -0.7345,
+                "unit": "normalized",
+                "z_score": -7.23,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_index_pip_x",
+                "time_step": 13,
+                "reference": -0.3244,
+                "actual": -1.0114,
+                "delta": -0.687,
+                "unit": "normalized",
+                "z_score": -7.14,
+                "direction": "lower",
+                "severity": "major"
+              }
+            ]
+          },
+          "movement": {
+            "score": null,
+            "deviations": []
+          },
+          "duration": {
+            "score": 28.7,
+            "deviations": [
+              {
+                "feature": "duration",
+                "reference": 0.9333,
+                "actual": 2.2689,
+                "delta": 1.3356,
+                "unit": "seconds",
+                "z_score": 2.85,
+                "direction": "higher",
+                "severity": "minor"
+              }
+            ]
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [
+          {
+            "component": "movement",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.7647,
+            "missing_features": [
+              "velocity_dominant_wrist_x",
+              "velocity_dominant_wrist_y",
+              "velocity_dominant_thumb_cmc_x",
+              "velocity_dominant_thumb_cmc_y",
+              "velocity_dominant_thumb_mcp_x",
+              "velocity_dominant_thumb_mcp_y",
+              "velocity_dominant_thumb_ip_x",
+              "velocity_dominant_thumb_ip_y",
+              "velocity_dominant_thumb_tip_x",
+              "velocity_dominant_thumb_tip_y",
+              "velocity_dominant_index_mcp_x",
+              "velocity_dominant_index_mcp_y",
+              "velocity_dominant_index_pip_x",
+              "velocity_dominant_index_pip_y",
+              "velocity_dominant_index_dip_x",
+              "velocity_dominant_index_dip_y",
+              "velocity_dominant_index_tip_x",
+              "velocity_dominant_index_tip_y",
+              "velocity_dominant_middle_mcp_x",
+              "velocity_dominant_middle_mcp_y",
+              "velocity_dominant_middle_pip_x",
+              "velocity_dominant_middle_pip_y",
+              "velocity_dominant_middle_dip_x",
+              "velocity_dominant_middle_dip_y",
+              "velocity_dominant_middle_tip_x",
+              "velocity_dominant_middle_tip_y",
+              "velocity_dominant_ring_mcp_x",
+              "velocity_dominant_ring_mcp_y",
+              "velocity_dominant_ring_pip_x",
+              "velocity_dominant_ring_pip_y",
+              "velocity_dominant_ring_dip_x",
+              "velocity_dominant_ring_dip_y",
+              "velocity_dominant_ring_tip_x",
+              "velocity_dominant_ring_tip_y",
+              "velocity_dominant_pinky_mcp_x",
+              "velocity_dominant_pinky_mcp_y",
+              "velocity_dominant_pinky_pip_x",
+              "velocity_dominant_pinky_pip_y",
+              "velocity_dominant_pinky_dip_x",
+              "velocity_dominant_pinky_dip_y",
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_pinky_tip_y"
+            ]
+          }
+        ],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": null
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 59.2
+          }
+        ],
+        "dtw_distance": 2.5532,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.826,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.826,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.826
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "partial",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    },
+    {
+      "source": "dataset\\popsign\\hello\\4a.8012-hello-2023_01_04_18_35_28.907-0.mp4",
+      "signer_id": "4a.8012",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 78.8,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_ip_x_local",
+                "time_step": 29,
+                "reference": 0.8639,
+                "actual": 0.2907,
+                "delta": -0.5731,
+                "unit": "normalized",
+                "z_score": -3.06,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_thumb_tip_x_local",
+                "time_step": 31,
+                "reference": 1.0672,
+                "actual": 0.0639,
+                "delta": -1.0032,
+                "unit": "normalized",
+                "z_score": -2.89,
+                "direction": "lower",
+                "severity": "minor"
+              },
+              {
+                "feature": "dominant_thumb_to_middle_mcp",
+                "time_step": 2,
+                "reference": 0.4953,
+                "actual": 0.1005,
+                "delta": -0.3948,
+                "unit": "normalized",
+                "z_score": -2.88,
+                "direction": "lower",
+                "severity": "minor"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 84.5,
+            "deviations": [
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 0,
+                "reference": -0.4574,
+                "actual": 0.1515,
+                "delta": 0.6088,
+                "unit": "normalized",
+                "z_score": 2.04,
+                "direction": "higher",
+                "severity": "minor"
+              }
+            ]
+          },
+          "location": {
+            "score": 69.8,
+            "deviations": [
+              {
+                "feature": "pose_left_elbow_y",
+                "time_step": 25,
+                "reference": 0.5378,
+                "actual": 0.8707,
+                "delta": 0.333,
+                "unit": "normalized",
+                "z_score": 7.46,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_tip_x",
+                "time_step": 18,
+                "reference": -0.3467,
+                "actual": -0.7408,
+                "delta": -0.3942,
+                "unit": "normalized",
+                "z_score": -2.93,
+                "direction": "lower",
+                "severity": "minor"
+              },
+              {
+                "feature": "dominant_index_mcp_x",
+                "time_step": 17,
+                "reference": -0.4506,
+                "actual": -0.7755,
+                "delta": -0.3249,
+                "unit": "normalized",
+                "z_score": -2.81,
+                "direction": "lower",
+                "severity": "minor"
+              }
+            ]
+          },
+          "movement": {
+            "score": 83.5,
+            "deviations": [
+              {
+                "feature": "velocity_pose_left_elbow_y",
+                "time_step": 31,
+                "reference": -0.0671,
+                "actual": -4.4889,
+                "delta": -4.4218,
+                "unit": "normalized_per_frame",
+                "z_score": -5.88,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_left_wrist_y",
+                "time_step": 30,
+                "reference": -0.0821,
+                "actual": -3.7233,
+                "delta": -3.6412,
+                "unit": "normalized_per_frame",
+                "z_score": -5.71,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_left_shoulder_y",
+                "time_step": 16,
+                "reference": 0.0149,
+                "actual": -0.292,
+                "delta": -0.307,
+                "unit": "normalized_per_frame",
+                "z_score": -5.14,
+                "direction": "lower",
+                "severity": "major"
+              }
+            ]
+          },
+          "duration": {
+            "score": 91.1,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 80.0
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 77.5
+          }
+        ],
+        "dtw_distance": 0.9487,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 1.0,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 1.0,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 1.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    },
+    {
+      "source": "dataset\\popsign\\hello\\4a.7007-hello-2023_01_06_12_11_00.046-0.mp4",
+      "signer_id": "4a.7007",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 72.1,
+            "deviations": [
+              {
+                "feature": "dominant_index_curvature",
+                "time_step": 30,
+                "reference": 1.0214,
+                "actual": 4.6075,
+                "delta": 3.5861,
+                "unit": "normalized",
+                "z_score": 68.84,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_ip_x_local",
+                "time_step": 29,
+                "reference": 0.8639,
+                "actual": -0.4507,
+                "delta": -1.3146,
+                "unit": "normalized",
+                "z_score": -7.01,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_tip_x_local",
+                "time_step": 29,
+                "reference": 0.9576,
+                "actual": -0.7693,
+                "delta": -1.727,
+                "unit": "normalized",
+                "z_score": -5.56,
+                "direction": "lower",
+                "severity": "major"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 83.3,
+            "deviations": [
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 30,
+                "reference": -0.3329,
+                "actual": 0.6954,
+                "delta": 1.0283,
+                "unit": "normalized",
+                "z_score": 2.89,
+                "direction": "higher",
+                "severity": "minor"
+              }
+            ]
+          },
+          "location": {
+            "score": 73.0,
+            "deviations": [
+              {
+                "feature": "pose_left_elbow_y",
+                "time_step": 25,
+                "reference": 0.5378,
+                "actual": 0.8299,
+                "delta": 0.2921,
+                "unit": "normalized",
+                "z_score": 6.54,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "pose_right_shoulder_x",
+                "time_step": 1,
+                "reference": -0.5136,
+                "actual": -0.673,
+                "delta": -0.1594,
+                "unit": "normalized",
+                "z_score": -5.99,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_middle_pip_x",
+                "time_step": 2,
+                "reference": -0.452,
+                "actual": -0.8726,
+                "delta": -0.4206,
+                "unit": "normalized",
+                "z_score": -4.55,
+                "direction": "lower",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "movement": {
+            "score": 81.2,
+            "deviations": [
+              {
+                "feature": "velocity_pose_left_wrist_y",
+                "time_step": 30,
+                "reference": -0.0821,
+                "actual": -6.2287,
+                "delta": -6.1466,
+                "unit": "normalized_per_frame",
+                "z_score": -9.63,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_left_shoulder_y",
+                "time_step": 25,
+                "reference": 0.0195,
+                "actual": 0.7605,
+                "delta": 0.7409,
+                "unit": "normalized_per_frame",
+                "z_score": 8.29,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_right_ear_x",
+                "time_step": 26,
+                "reference": -0.0038,
+                "actual": 0.4034,
+                "delta": 0.4072,
+                "unit": "normalized_per_frame",
+                "z_score": 6.6,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "duration": {
+            "score": 81.8,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 76.8
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 74.8
+          }
+        ],
+        "dtw_distance": 1.1296,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.949,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.949,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.949
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    },
+    {
+      "source": "dataset\\popsign\\hello\\4a.8012-hello-2023_01_05_12_23_12.967-0.mp4",
+      "signer_id": "4a.8012",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 70.8,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_curvature",
+                "time_step": 30,
+                "reference": 1.0342,
+                "actual": 1.5546,
+                "delta": 0.5204,
+                "unit": "normalized",
+                "z_score": 10.41,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_mcp_x_local",
+                "time_step": 31,
+                "reference": 0.769,
+                "actual": 2.0921,
+                "delta": 1.3232,
+                "unit": "normalized",
+                "z_score": 6.28,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_cmc_x_local",
+                "time_step": 31,
+                "reference": 0.4206,
+                "actual": 1.1165,
+                "delta": 0.696,
+                "unit": "normalized",
+                "z_score": 5.7,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 81.3,
+            "deviations": [
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 31,
+                "reference": -0.3638,
+                "actual": 0.8633,
+                "delta": 1.2271,
+                "unit": "normalized",
+                "z_score": 3.2,
+                "direction": "higher",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "location": {
+            "score": 82.2,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_tip_x",
+                "time_step": 23,
+                "reference": -0.3469,
+                "actual": -0.698,
+                "delta": -0.3511,
+                "unit": "normalized",
+                "z_score": -2.49,
+                "direction": "lower",
+                "severity": "minor"
+              },
+              {
+                "feature": "dominant_middle_tip_chin_x",
+                "time_step": 27,
+                "reference": 0.3814,
+                "actual": 1.1585,
+                "delta": 0.7771,
+                "unit": "normalized",
+                "z_score": 2.48,
+                "direction": "higher",
+                "severity": "minor"
+              },
+              {
+                "feature": "dominant_middle_tip_mouth_x",
+                "time_step": 27,
+                "reference": 0.3706,
+                "actual": 1.1145,
+                "delta": 0.7439,
+                "unit": "normalized",
+                "z_score": 2.46,
+                "direction": "higher",
+                "severity": "minor"
+              }
+            ]
+          },
+          "movement": {
+            "score": null,
+            "deviations": []
+          },
+          "duration": {
+            "score": 89.3,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [
+          {
+            "component": "movement",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.7727,
+            "missing_features": [
+              "velocity_dominant_wrist_x",
+              "velocity_dominant_wrist_y",
+              "velocity_dominant_thumb_cmc_x",
+              "velocity_dominant_thumb_cmc_y",
+              "velocity_dominant_thumb_mcp_x",
+              "velocity_dominant_thumb_mcp_y",
+              "velocity_dominant_thumb_ip_x",
+              "velocity_dominant_thumb_ip_y",
+              "velocity_dominant_thumb_tip_x",
+              "velocity_dominant_thumb_tip_y",
+              "velocity_dominant_index_mcp_x",
+              "velocity_dominant_index_mcp_y",
+              "velocity_dominant_index_pip_x",
+              "velocity_dominant_index_pip_y",
+              "velocity_dominant_index_dip_x",
+              "velocity_dominant_index_dip_y",
+              "velocity_dominant_index_tip_x",
+              "velocity_dominant_index_tip_y",
+              "velocity_dominant_middle_mcp_x",
+              "velocity_dominant_middle_mcp_y",
+              "velocity_dominant_middle_pip_x",
+              "velocity_dominant_middle_pip_y",
+              "velocity_dominant_middle_dip_x",
+              "velocity_dominant_middle_dip_y",
+              "velocity_dominant_middle_tip_x",
+              "velocity_dominant_middle_tip_y",
+              "velocity_dominant_ring_mcp_x",
+              "velocity_dominant_ring_mcp_y",
+              "velocity_dominant_ring_pip_x",
+              "velocity_dominant_ring_pip_y",
+              "velocity_dominant_ring_dip_x",
+              "velocity_dominant_ring_dip_y",
+              "velocity_dominant_ring_tip_x",
+              "velocity_dominant_ring_tip_y",
+              "velocity_dominant_pinky_mcp_x",
+              "velocity_dominant_pinky_mcp_y",
+              "velocity_dominant_pinky_pip_x",
+              "velocity_dominant_pinky_pip_y",
+              "velocity_dominant_pinky_dip_x",
+              "velocity_dominant_pinky_dip_y",
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_pinky_tip_y"
+            ]
+          }
+        ],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": null
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 76.3
+          }
+        ],
+        "dtw_distance": 0.6167,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.87,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.87,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.87
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "partial",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    },
+    {
+      "source": "dataset\\popsign\\hello\\4a.7007-hello-2023_01_30_10_15_42.341-0.mp4",
+      "signer_id": "4a.7007",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 53.2,
+            "deviations": [
+              {
+                "feature": "dominant_ring_curvature",
+                "time_step": 14,
+                "reference": 1.0017,
+                "actual": 6.8419,
+                "delta": 5.8403,
+                "unit": "normalized",
+                "z_score": 116.81,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_pinky_curvature",
+                "time_step": 14,
+                "reference": 1.0047,
+                "actual": 4.178,
+                "delta": 3.1733,
+                "unit": "normalized",
+                "z_score": 63.47,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_index_curvature",
+                "time_step": 4,
+                "reference": 1.0022,
+                "actual": 3.8525,
+                "delta": 2.8502,
+                "unit": "normalized",
+                "z_score": 57.0,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 74.9,
+            "deviations": [
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 13,
+                "reference": -0.3999,
+                "actual": 0.3119,
+                "delta": 0.7118,
+                "unit": "normalized",
+                "z_score": 3.5,
+                "direction": "higher",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "location": {
+            "score": 59.3,
+            "deviations": [
+              {
+                "feature": "dominant_index_pip_x",
+                "time_step": 12,
+                "reference": -0.3035,
+                "actual": -1.1249,
+                "delta": -0.8214,
+                "unit": "normalized",
+                "z_score": -9.73,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_middle_pip_x",
+                "time_step": 12,
+                "reference": -0.3485,
+                "actual": -1.1908,
+                "delta": -0.8423,
+                "unit": "normalized",
+                "z_score": -9.62,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_ring_pip_x",
+                "time_step": 12,
+                "reference": -0.4081,
+                "actual": -1.1939,
+                "delta": -0.7858,
+                "unit": "normalized",
+                "z_score": -8.79,
+                "direction": "lower",
+                "severity": "major"
+              }
+            ]
+          },
+          "movement": {
+            "score": 69.1,
+            "deviations": [
+              {
+                "feature": "velocity_dominant_ring_pip_x",
+                "time_step": 11,
+                "reference": -0.021,
+                "actual": -5.7139,
+                "delta": -5.693,
+                "unit": "normalized_per_frame",
+                "z_score": -10.7,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_dominant_pinky_tip_x",
+                "time_step": 11,
+                "reference": -0.0276,
+                "actual": -7.1057,
+                "delta": -7.0782,
+                "unit": "normalized_per_frame",
+                "z_score": -10.36,
+                "direction": "lower",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_dominant_ring_dip_x",
+                "time_step": 11,
+                "reference": -0.0331,
+                "actual": -6.6299,
+                "delta": -6.5968,
+                "unit": "normalized_per_frame",
+                "z_score": -10.07,
+                "direction": "lower",
+                "severity": "major"
+              }
+            ]
+          },
+          "duration": {
+            "score": 50.6,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 60.6
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 59.6
+          }
+        ],
+        "dtw_distance": 2.2629,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.982,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.982,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.982
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    },
+    {
+      "source": "dataset\\popsign\\hello\\4a.8012-hello-2023_01_05_17_20_14.574-0.mp4",
+      "signer_id": "4a.8012",
+      "scenario": "held_out_validation",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": 76.8,
+            "deviations": [
+              {
+                "feature": "dominant_thumb_curvature",
+                "time_step": 31,
+                "reference": 1.0568,
+                "actual": 2.6749,
+                "delta": 1.6181,
+                "unit": "normalized",
+                "z_score": 25.22,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "dominant_thumb_tip_x_local",
+                "time_step": 31,
+                "reference": 1.0672,
+                "actual": -0.0133,
+                "delta": -1.0805,
+                "unit": "normalized",
+                "z_score": -3.11,
+                "direction": "lower",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_index_tip_x_local",
+                "time_step": 31,
+                "reference": 0.9554,
+                "actual": -1.1005,
+                "delta": -2.0559,
+                "unit": "normalized",
+                "z_score": -3.1,
+                "direction": "lower",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "orientation": {
+            "score": 87.1,
+            "deviations": []
+          },
+          "location": {
+            "score": 68.6,
+            "deviations": [
+              {
+                "feature": "pose_left_elbow_y",
+                "time_step": 11,
+                "reference": 0.549,
+                "actual": 0.7991,
+                "delta": 0.2501,
+                "unit": "normalized",
+                "z_score": 4.27,
+                "direction": "higher",
+                "severity": "moderate"
+              },
+              {
+                "feature": "pose_left_wrist_y",
+                "time_step": 2,
+                "reference": 1.015,
+                "actual": 1.4805,
+                "delta": 0.4655,
+                "unit": "normalized",
+                "z_score": 3.3,
+                "direction": "higher",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_index_mcp_x",
+                "time_step": 17,
+                "reference": -0.4506,
+                "actual": -0.8288,
+                "delta": -0.3782,
+                "unit": "normalized",
+                "z_score": -3.27,
+                "direction": "lower",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "movement": {
+            "score": 79.6,
+            "deviations": [
+              {
+                "feature": "velocity_pose_left_shoulder_y",
+                "time_step": 15,
+                "reference": 0.0009,
+                "actual": 0.7273,
+                "delta": 0.7264,
+                "unit": "normalized_per_frame",
+                "z_score": 9.38,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_left_elbow_y",
+                "time_step": 10,
+                "reference": 0.0459,
+                "actual": 2.6569,
+                "delta": 2.611,
+                "unit": "normalized_per_frame",
+                "z_score": 8.95,
+                "direction": "higher",
+                "severity": "major"
+              },
+              {
+                "feature": "velocity_pose_right_ear_x",
+                "time_step": 1,
+                "reference": -0.0051,
+                "actual": 0.4369,
+                "delta": 0.442,
+                "unit": "normalized_per_frame",
+                "z_score": 7.35,
+                "direction": "higher",
+                "severity": "major"
+              }
+            ]
+          },
+          "duration": {
+            "score": 93.8,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": 79.0
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": 76.7
+          }
+        ],
+        "dtw_distance": 1.236,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 1.0,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 1.0,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 1.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "usable",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": false
+          }
+        }
+      }
+    }
+  ],
+  "replay": [
+    {
+      "source": "integration\\gesturesign_hello_replay.json",
+      "signer_id": null,
+      "clip_id": "asl-142292689",
+      "scenario": "square_aspect_assumption",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": null,
+            "deviations": []
+          },
+          "orientation": {
+            "score": 70.3,
+            "deviations": [
+              {
+                "feature": "dominant_elbow_angle",
+                "time_step": 18,
+                "reference": 0.1023,
+                "actual": 0.3378,
+                "delta": 0.2355,
+                "unit": "normalized",
+                "z_score": 4.42,
+                "direction": "higher",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 13,
+                "reference": -0.3999,
+                "actual": 0.2938,
+                "delta": 0.6937,
+                "unit": "normalized",
+                "z_score": 3.41,
+                "direction": "higher",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "location": {
+            "score": null,
+            "deviations": []
+          },
+          "movement": {
+            "score": null,
+            "deviations": []
+          },
+          "duration": {
+            "score": 78.7,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [
+          {
+            "component": "handshape",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.7059,
+            "missing_features": [
+              "dominant_wrist_x_local",
+              "dominant_wrist_y_local",
+              "dominant_thumb_cmc_x_local",
+              "dominant_thumb_cmc_y_local",
+              "dominant_thumb_mcp_x_local",
+              "dominant_thumb_mcp_y_local",
+              "dominant_thumb_ip_x_local",
+              "dominant_thumb_ip_y_local",
+              "dominant_thumb_tip_x_local",
+              "dominant_thumb_tip_y_local",
+              "dominant_index_mcp_x_local",
+              "dominant_index_mcp_y_local",
+              "dominant_index_pip_x_local",
+              "dominant_index_pip_y_local",
+              "dominant_index_dip_x_local",
+              "dominant_index_dip_y_local",
+              "dominant_index_tip_x_local",
+              "dominant_index_tip_y_local",
+              "dominant_middle_mcp_x_local",
+              "dominant_middle_mcp_y_local",
+              "dominant_middle_pip_x_local",
+              "dominant_middle_pip_y_local",
+              "dominant_middle_dip_x_local",
+              "dominant_middle_dip_y_local",
+              "dominant_middle_tip_x_local",
+              "dominant_middle_tip_y_local",
+              "dominant_ring_mcp_x_local",
+              "dominant_ring_mcp_y_local",
+              "dominant_ring_pip_x_local",
+              "dominant_ring_pip_y_local",
+              "dominant_ring_dip_x_local",
+              "dominant_ring_dip_y_local",
+              "dominant_ring_tip_x_local",
+              "dominant_ring_tip_y_local",
+              "dominant_pinky_mcp_x_local",
+              "dominant_pinky_mcp_y_local",
+              "dominant_pinky_pip_x_local",
+              "dominant_pinky_pip_y_local",
+              "dominant_pinky_dip_x_local",
+              "dominant_pinky_dip_y_local",
+              "dominant_pinky_tip_x_local",
+              "dominant_pinky_tip_y_local",
+              "dominant_thumb_curvature",
+              "dominant_index_curvature",
+              "dominant_middle_curvature",
+              "dominant_ring_curvature",
+              "dominant_pinky_curvature",
+              "dominant_thumb_to_index_mcp",
+              "dominant_thumb_to_middle_mcp",
+              "dominant_thumb_to_pinky_mcp",
+              "dominant_thumb_x_local",
+              "dominant_thumb_y_local",
+              "dominant_index_x_local",
+              "dominant_index_y_local",
+              "dominant_middle_x_local",
+              "dominant_middle_y_local",
+              "dominant_ring_x_local",
+              "dominant_ring_y_local",
+              "dominant_pinky_x_local",
+              "dominant_pinky_y_local"
+            ]
+          },
+          {
+            "component": "location",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.0,
+            "missing_features": [
+              "dominant_wrist_x",
+              "dominant_wrist_y",
+              "dominant_thumb_cmc_x",
+              "dominant_thumb_cmc_y",
+              "dominant_thumb_mcp_x",
+              "dominant_thumb_mcp_y",
+              "dominant_thumb_ip_x",
+              "dominant_thumb_ip_y",
+              "dominant_thumb_tip_x",
+              "dominant_thumb_tip_y",
+              "dominant_index_mcp_x",
+              "dominant_index_mcp_y",
+              "dominant_index_pip_x",
+              "dominant_index_pip_y",
+              "dominant_index_dip_x",
+              "dominant_index_dip_y",
+              "dominant_index_tip_x",
+              "dominant_index_tip_y",
+              "dominant_middle_mcp_x",
+              "dominant_middle_mcp_y",
+              "dominant_middle_pip_x",
+              "dominant_middle_pip_y",
+              "dominant_middle_dip_x",
+              "dominant_middle_dip_y",
+              "dominant_middle_tip_x",
+              "dominant_middle_tip_y",
+              "dominant_ring_mcp_x",
+              "dominant_ring_mcp_y",
+              "dominant_ring_pip_x",
+              "dominant_ring_pip_y",
+              "dominant_ring_dip_x",
+              "dominant_ring_dip_y",
+              "dominant_ring_tip_x",
+              "dominant_ring_tip_y",
+              "dominant_pinky_mcp_x",
+              "dominant_pinky_mcp_y",
+              "dominant_pinky_pip_x",
+              "dominant_pinky_pip_y",
+              "dominant_pinky_dip_x",
+              "dominant_pinky_dip_y",
+              "dominant_pinky_tip_x",
+              "dominant_pinky_tip_y",
+              "dominant_wrist_forehead_x",
+              "dominant_wrist_forehead_y",
+              "dominant_wrist_nose_x",
+              "dominant_wrist_nose_y",
+              "dominant_wrist_eyes_x",
+              "dominant_wrist_eyes_y",
+              "dominant_wrist_mouth_x",
+              "dominant_wrist_mouth_y",
+              "dominant_wrist_chin_x",
+              "dominant_wrist_chin_y",
+              "dominant_middle_tip_forehead_x",
+              "dominant_middle_tip_forehead_y",
+              "dominant_middle_tip_nose_x",
+              "dominant_middle_tip_nose_y",
+              "dominant_middle_tip_eyes_x",
+              "dominant_middle_tip_eyes_y",
+              "dominant_middle_tip_mouth_x",
+              "dominant_middle_tip_mouth_y",
+              "dominant_middle_tip_chin_x",
+              "dominant_middle_tip_chin_y"
+            ]
+          },
+          {
+            "component": "movement",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.625,
+            "missing_features": [
+              "velocity_dominant_wrist_x",
+              "velocity_dominant_wrist_y",
+              "velocity_dominant_thumb_cmc_x",
+              "velocity_dominant_thumb_cmc_y",
+              "velocity_dominant_thumb_mcp_x",
+              "velocity_dominant_thumb_mcp_y",
+              "velocity_dominant_thumb_ip_x",
+              "velocity_dominant_thumb_ip_y",
+              "velocity_dominant_thumb_tip_x",
+              "velocity_dominant_thumb_tip_y",
+              "velocity_dominant_index_mcp_x",
+              "velocity_dominant_index_mcp_y",
+              "velocity_dominant_index_pip_x",
+              "velocity_dominant_index_pip_y",
+              "velocity_dominant_index_dip_x",
+              "velocity_dominant_index_dip_y",
+              "velocity_dominant_index_tip_x",
+              "velocity_dominant_index_tip_y",
+              "velocity_dominant_middle_mcp_x",
+              "velocity_dominant_middle_mcp_y",
+              "velocity_dominant_middle_pip_x",
+              "velocity_dominant_middle_pip_y",
+              "velocity_dominant_middle_dip_x",
+              "velocity_dominant_middle_dip_y",
+              "velocity_dominant_middle_tip_x",
+              "velocity_dominant_middle_tip_y",
+              "velocity_dominant_ring_mcp_x",
+              "velocity_dominant_ring_mcp_y",
+              "velocity_dominant_ring_pip_x",
+              "velocity_dominant_ring_pip_y",
+              "velocity_dominant_ring_dip_x",
+              "velocity_dominant_ring_dip_y",
+              "velocity_dominant_ring_tip_x",
+              "velocity_dominant_ring_tip_y",
+              "velocity_dominant_pinky_mcp_x",
+              "velocity_dominant_pinky_mcp_y",
+              "velocity_dominant_pinky_pip_x",
+              "velocity_dominant_pinky_pip_y",
+              "velocity_dominant_pinky_dip_x",
+              "velocity_dominant_pinky_dip_y",
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_pinky_tip_y"
+            ]
+          }
+        ],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": null
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": null
+          }
+        ],
+        "dtw_distance": 2.6627,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.706,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.706,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "dominant_hand_present",
+              "coverage": 0.706
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "dominant_local_frame_valid",
+              "coverage": 0.706
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "face_anchors_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "partial",
+          "image_dimensions": {
+            "width": 1.0,
+            "height": 1.0,
+            "aspect_ratio": 1.0,
+            "assumed": true
+          }
+        }
+      }
+    },
+    {
+      "source": "integration\\gesturesign_hello_replay.json",
+      "signer_id": null,
+      "clip_id": "asl-142292689",
+      "scenario": "median_training_video_dimensions",
+      "error_detection": {
+        "components": {
+          "handshape": {
+            "score": null,
+            "deviations": []
+          },
+          "orientation": {
+            "score": 73.7,
+            "deviations": [
+              {
+                "feature": "dominant_elbow_angle",
+                "time_step": 18,
+                "reference": 0.1023,
+                "actual": 0.2807,
+                "delta": 0.1785,
+                "unit": "normalized",
+                "z_score": 3.35,
+                "direction": "higher",
+                "severity": "moderate"
+              },
+              {
+                "feature": "dominant_forearm_x",
+                "time_step": 13,
+                "reference": -0.3999,
+                "actual": 0.2525,
+                "delta": 0.6524,
+                "unit": "normalized",
+                "z_score": 3.21,
+                "direction": "higher",
+                "severity": "moderate"
+              }
+            ]
+          },
+          "location": {
+            "score": null,
+            "deviations": []
+          },
+          "movement": {
+            "score": null,
+            "deviations": []
+          },
+          "duration": {
+            "score": 78.7,
+            "deviations": []
+          }
+        },
+        "required_components": [
+          "handshape",
+          "orientation",
+          "location",
+          "movement",
+          "duration"
+        ],
+        "missing_required_components": [
+          {
+            "component": "handshape",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.7059,
+            "missing_features": [
+              "dominant_wrist_x_local",
+              "dominant_wrist_y_local",
+              "dominant_thumb_cmc_x_local",
+              "dominant_thumb_cmc_y_local",
+              "dominant_thumb_mcp_x_local",
+              "dominant_thumb_mcp_y_local",
+              "dominant_thumb_ip_x_local",
+              "dominant_thumb_ip_y_local",
+              "dominant_thumb_tip_x_local",
+              "dominant_thumb_tip_y_local",
+              "dominant_index_mcp_x_local",
+              "dominant_index_mcp_y_local",
+              "dominant_index_pip_x_local",
+              "dominant_index_pip_y_local",
+              "dominant_index_dip_x_local",
+              "dominant_index_dip_y_local",
+              "dominant_index_tip_x_local",
+              "dominant_index_tip_y_local",
+              "dominant_middle_mcp_x_local",
+              "dominant_middle_mcp_y_local",
+              "dominant_middle_pip_x_local",
+              "dominant_middle_pip_y_local",
+              "dominant_middle_dip_x_local",
+              "dominant_middle_dip_y_local",
+              "dominant_middle_tip_x_local",
+              "dominant_middle_tip_y_local",
+              "dominant_ring_mcp_x_local",
+              "dominant_ring_mcp_y_local",
+              "dominant_ring_pip_x_local",
+              "dominant_ring_pip_y_local",
+              "dominant_ring_dip_x_local",
+              "dominant_ring_dip_y_local",
+              "dominant_ring_tip_x_local",
+              "dominant_ring_tip_y_local",
+              "dominant_pinky_mcp_x_local",
+              "dominant_pinky_mcp_y_local",
+              "dominant_pinky_pip_x_local",
+              "dominant_pinky_pip_y_local",
+              "dominant_pinky_dip_x_local",
+              "dominant_pinky_dip_y_local",
+              "dominant_pinky_tip_x_local",
+              "dominant_pinky_tip_y_local",
+              "dominant_thumb_curvature",
+              "dominant_index_curvature",
+              "dominant_middle_curvature",
+              "dominant_ring_curvature",
+              "dominant_pinky_curvature",
+              "dominant_thumb_to_index_mcp",
+              "dominant_thumb_to_middle_mcp",
+              "dominant_thumb_to_pinky_mcp",
+              "dominant_thumb_x_local",
+              "dominant_thumb_y_local",
+              "dominant_index_x_local",
+              "dominant_index_y_local",
+              "dominant_middle_x_local",
+              "dominant_middle_y_local",
+              "dominant_ring_x_local",
+              "dominant_ring_y_local",
+              "dominant_pinky_x_local",
+              "dominant_pinky_y_local"
+            ]
+          },
+          {
+            "component": "location",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.0,
+            "missing_features": [
+              "dominant_wrist_x",
+              "dominant_wrist_y",
+              "dominant_thumb_cmc_x",
+              "dominant_thumb_cmc_y",
+              "dominant_thumb_mcp_x",
+              "dominant_thumb_mcp_y",
+              "dominant_thumb_ip_x",
+              "dominant_thumb_ip_y",
+              "dominant_thumb_tip_x",
+              "dominant_thumb_tip_y",
+              "dominant_index_mcp_x",
+              "dominant_index_mcp_y",
+              "dominant_index_pip_x",
+              "dominant_index_pip_y",
+              "dominant_index_dip_x",
+              "dominant_index_dip_y",
+              "dominant_index_tip_x",
+              "dominant_index_tip_y",
+              "dominant_middle_mcp_x",
+              "dominant_middle_mcp_y",
+              "dominant_middle_pip_x",
+              "dominant_middle_pip_y",
+              "dominant_middle_dip_x",
+              "dominant_middle_dip_y",
+              "dominant_middle_tip_x",
+              "dominant_middle_tip_y",
+              "dominant_ring_mcp_x",
+              "dominant_ring_mcp_y",
+              "dominant_ring_pip_x",
+              "dominant_ring_pip_y",
+              "dominant_ring_dip_x",
+              "dominant_ring_dip_y",
+              "dominant_ring_tip_x",
+              "dominant_ring_tip_y",
+              "dominant_pinky_mcp_x",
+              "dominant_pinky_mcp_y",
+              "dominant_pinky_pip_x",
+              "dominant_pinky_pip_y",
+              "dominant_pinky_dip_x",
+              "dominant_pinky_dip_y",
+              "dominant_pinky_tip_x",
+              "dominant_pinky_tip_y",
+              "dominant_wrist_forehead_x",
+              "dominant_wrist_forehead_y",
+              "dominant_wrist_nose_x",
+              "dominant_wrist_nose_y",
+              "dominant_wrist_eyes_x",
+              "dominant_wrist_eyes_y",
+              "dominant_wrist_mouth_x",
+              "dominant_wrist_mouth_y",
+              "dominant_wrist_chin_x",
+              "dominant_wrist_chin_y",
+              "dominant_middle_tip_forehead_x",
+              "dominant_middle_tip_forehead_y",
+              "dominant_middle_tip_nose_x",
+              "dominant_middle_tip_nose_y",
+              "dominant_middle_tip_eyes_x",
+              "dominant_middle_tip_eyes_y",
+              "dominant_middle_tip_mouth_x",
+              "dominant_middle_tip_mouth_y",
+              "dominant_middle_tip_chin_x",
+              "dominant_middle_tip_chin_y"
+            ]
+          },
+          {
+            "component": "movement",
+            "reason": "insufficient_input_coverage",
+            "minimum_coverage": 0.8,
+            "coverage": 0.625,
+            "missing_features": [
+              "velocity_dominant_wrist_x",
+              "velocity_dominant_wrist_y",
+              "velocity_dominant_thumb_cmc_x",
+              "velocity_dominant_thumb_cmc_y",
+              "velocity_dominant_thumb_mcp_x",
+              "velocity_dominant_thumb_mcp_y",
+              "velocity_dominant_thumb_ip_x",
+              "velocity_dominant_thumb_ip_y",
+              "velocity_dominant_thumb_tip_x",
+              "velocity_dominant_thumb_tip_y",
+              "velocity_dominant_index_mcp_x",
+              "velocity_dominant_index_mcp_y",
+              "velocity_dominant_index_pip_x",
+              "velocity_dominant_index_pip_y",
+              "velocity_dominant_index_dip_x",
+              "velocity_dominant_index_dip_y",
+              "velocity_dominant_index_tip_x",
+              "velocity_dominant_index_tip_y",
+              "velocity_dominant_middle_mcp_x",
+              "velocity_dominant_middle_mcp_y",
+              "velocity_dominant_middle_pip_x",
+              "velocity_dominant_middle_pip_y",
+              "velocity_dominant_middle_dip_x",
+              "velocity_dominant_middle_dip_y",
+              "velocity_dominant_middle_tip_x",
+              "velocity_dominant_middle_tip_y",
+              "velocity_dominant_ring_mcp_x",
+              "velocity_dominant_ring_mcp_y",
+              "velocity_dominant_ring_pip_x",
+              "velocity_dominant_ring_pip_y",
+              "velocity_dominant_ring_dip_x",
+              "velocity_dominant_ring_dip_y",
+              "velocity_dominant_ring_tip_x",
+              "velocity_dominant_ring_tip_y",
+              "velocity_dominant_pinky_mcp_x",
+              "velocity_dominant_pinky_mcp_y",
+              "velocity_dominant_pinky_pip_x",
+              "velocity_dominant_pinky_pip_y",
+              "velocity_dominant_pinky_dip_x",
+              "velocity_dominant_pinky_dip_y",
+              "velocity_dominant_pinky_tip_x",
+              "velocity_dominant_pinky_tip_y"
+            ]
+          }
+        ],
+        "scoring_profiles": [
+          {
+            "name": "full",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2,
+              "movement": 0.2,
+              "duration": 0.1
+            },
+            "score": null
+          },
+          {
+            "name": "phonological_core",
+            "weights": {
+              "handshape": 0.35,
+              "orientation": 0.15,
+              "location": 0.2
+            },
+            "score": null
+          }
+        ],
+        "dtw_distance": 2.6363,
+        "deviation_policy": {
+          "selection": "largest_absolute_z_score",
+          "threshold_abs_z": 2.0,
+          "max_items_per_component": 3,
+          "severity_thresholds": {
+            "minor": "2 < |z| < 3",
+            "moderate": "3 <= |z| < 5",
+            "major": "|z| >= 5"
+          },
+          "distinct_features_only": true
+        },
+        "quality": {
+          "coverage": {
+            "dominant_hand_present": 0.706,
+            "other_hand_present": 0.0,
+            "pose_present": 1.0,
+            "lips_present": 1.0,
+            "dominant_local_frame_valid": 0.706,
+            "other_local_frame_valid": 0.0,
+            "dominant_arm_present": 1.0,
+            "other_arm_present": 1.0,
+            "both_hands_present": 0.0,
+            "face_anchors_present": 0.0
+          },
+          "warnings": [
+            {
+              "code": "low_tracking_coverage",
+              "feature": "dominant_hand_present",
+              "coverage": 0.706
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_hand_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "dominant_local_frame_valid",
+              "coverage": 0.706
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "other_local_frame_valid",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "both_hands_present",
+              "coverage": 0.0
+            },
+            {
+              "code": "low_tracking_coverage",
+              "feature": "face_anchors_present",
+              "coverage": 0.0
+            }
+          ],
+          "status": "partial",
+          "image_dimensions": {
+            "width": 1944.0,
+            "height": 2592.0,
+            "aspect_ratio": 0.75,
+            "assumed": true
+          }
+        }
+      }
+    }
+  ]
+}

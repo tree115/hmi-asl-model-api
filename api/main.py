@@ -1,6 +1,7 @@
 """FastAPI boundary for versioned static ASL recognition model adapters."""
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from functools import lru_cache
 import os
 import threading
@@ -10,6 +11,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -18,20 +20,55 @@ from errors.error_detection_static import (
     load_templates,
     main as detect_feature_errors,
 )
+from errors import orientation3d as o3
 from features import feature_extraction as fe
+from features.descriptors import describe_attempt, reference_finger_states
 from feedback.feedback_generation import (
     COMPONENT_TO_GROUP,
-    component_results_from_detection,
+    primary_component_results,
+    palm_flipped,
+    attach_level2_3,
     error_infos_from_detection,
+    similar_sign,
 )
 from feedback.feedback_manager import evaluate_attempt
+from feedback.feedback_log import log_feedback
+from feedback.history_summary import summarize_history
+from feedback.word_feedback import (
+    GENERIC_WORD_HINTS,
+    SAFE_FALLBACK_HINT,
+    WORD_PAIR_HINTS,
+    WORD_WRONG_THRESHOLD,
+    safe_word_diagnosis,
+    word_component_statuses,
+    word_error_infos,
+    word_fallback_hint,
+    word_initial_levels,
+    word_key,
+    word_severity,
+)
+from errors.pair_features import pair_features
 
-FEEDBACK_VERSION = "feedback-l1-v1"
+FEEDBACK_VERSION = "feedback-l1-v6"
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
+from ai.gesturesign_features import landmarks as lm
 from ai.gesturesign import GestureSign, label_key
 from ai.onnx_alphabet import OnnxAlphabetClassifier
+from errors.error_detection_dynamic import (
+    FEATURE_COUNT_V2,
+    GROUPS_WITH_DURATION_V2,
+    SCHEMA_VERSION_V2,
+    _empty_detection,
+    detect_errors as detect_dynamic_errors,
+    load_templates as load_dynamic_templates,
+)
+from errors.error_detectionjz import SCHEMA_VERSION as JZ_SCHEMA_VERSION, detect_jz_errors, load_jz_templates
+from features.feature_extractionjz import TrackingError, extract_jz_features
+from errors.feature_sample import InsufficientHandDataError, make_feature_sample
+
+# có chỉnh sửa
 
 
 # kiểm tra dữ liệu đầu vào
@@ -126,7 +163,55 @@ class Prediction(BaseModel):
     motion_details: dict | None = None
 
 
+@lru_cache(maxsize=4)
+def _load_jz_reference(path, modified_ns):
+    return load_jz_templates(path)
+
+
+def _jz_feedback(payload, target):
+    template_path = os.environ.get("AI_JZ_TEMPLATE_DATA")
+    try:
+        directory = Path(__file__).resolve().parents[1] / "dataset" / "jz_templates"
+        shared = directory / f"jz_templates_sample_v{JZ_SCHEMA_VERSION}.npz"
+        path = Path(template_path).resolve() if template_path else (
+            shared if shared.is_file() else directory / f"jz_template_{target.lower()}_v{JZ_SCHEMA_VERSION}.npz"
+        )
+        templates = _load_jz_reference(str(path), path.stat().st_mtime_ns)
+    except FileNotFoundError:
+        return {"status": "unavailable", "reason": "template_file_not_found"}
+    except (OSError, ValueError, KeyError):
+        return {"status": "unavailable", "reason": "invalid_template"}
+    if target not in templates["labels"]:
+        return {"status": "unavailable", "reason": "template_target_not_found"}
+
+    hands = {frame.handedness for frame in payload.frames
+             if frame.landmarks is not None and frame.handedness is not None}
+    if len(hands) > 1:
+        return {"status": "unavailable", "reason": "hand_changed_retry"}
+
+    hand = next(iter(hands), None)
+    normalization = templates.get("preprocessing", {}).get("handedness_normalized")
+    if normalization and hand is None:
+        return {"status": "unavailable", "reason": "handedness_required"}
+    try:
+        features = extract_jz_features(
+            [frame.landmarks for frame in payload.frames],
+            [frame.timestamp_ms for frame in payload.frames],
+            label=target,
+            image_width=payload.image_width,
+            image_height=payload.image_height,
+            target_frames=templates["target_frames"],
+            handedness=None if normalization is False else hand,
+        )
+    except TrackingError as exc:
+        return {"status": "unavailable", "reason": "tracking_error", "detail": str(exc)}
+    except ValueError:
+        return {"status": "unavailable", "reason": "invalid_landmarks"}
+    return detect_jz_errors(features, target, templates)
+
+
 class AttemptPrediction(Prediction):
+    feedback: dict | None = None
     client_attempt_id: str
     frames_received: int
     frames_usable: int
@@ -216,12 +301,13 @@ class Engine:  # khởi tạo mô hình nhận diện chữ cái bằng o
         target = payload.target_label.strip().upper()
         total = len(payload.frames)
 
-        def response(status, usable=0, accepted=0, votes=0, **values):
+        def response(status, usable=0, accepted=0, votes=0, feedback=None, **values):
             result = self.result(target, status, start, **values)
             dynamic = result.recognition_method.startswith("trajectory_rules_")
             return AttemptPrediction(
                 **result.model_dump(),
                 client_attempt_id=payload.client_attempt_id,
+                feedback=feedback,
                 frames_received=total,
                 frames_usable=usable,
                 accepted_frames=None if dynamic else accepted,
@@ -238,7 +324,7 @@ class Engine:  # khởi tạo mô hình nhận diện chữ cái bằng o
             from ai.motion import recognize_motion
 
             outcome = recognize_motion(payload, self.classifier, self.threshold)
-            return response(**outcome)
+            return response(**outcome, feedback=_jz_feedback(payload, target))
         if target not in self.targets:
             return response("unsupported_target")
         features = []
@@ -291,6 +377,158 @@ class Engine:  # khởi tạo mô hình nhận diện chữ cái bằng o
         )
 
 
+def word_template_key(target):
+    """'thank you' / 'THANK-YOU' -> 'THANKYOU', the label stored in word templates."""
+    return "".join(ch for ch in str(target).upper() if ch.isalnum())
+
+
+class DynamicWordError:
+    # One template per word: models/word_templates/<WORD>.npz (+ .scoring.json).
+    # AI_WORD_ERROR_TEMPLATE_DATA may name another folder, or one multi-label .npz file.
+    default_template_path = Path(__file__).resolve().parents[1] / "models" / "word_templates"
+
+    @staticmethod
+    def template_dir():
+        custom = os.environ.get("AI_WORD_ERROR_TEMPLATE_DATA")
+        if custom:
+            return Path(custom)
+        env_dir = os.environ.get("AI_ERROR_TEMPLATE_DATA")
+        if env_dir and Path(env_dir).is_dir():
+            return Path(env_dir)
+        return DynamicWordError.default_template_path
+
+    @staticmethod
+    def template_path(target):
+        path = DynamicWordError.template_dir()
+        return path / f"{target}.npz" if path.is_dir() else path
+
+    @staticmethod
+    @lru_cache(maxsize=32)
+    def _load_templates(path, modified_time_ns, scoring_modified_time_ns=None):
+        return load_dynamic_templates(path)
+
+    @staticmethod
+    def error_detection(
+        frames,
+        target,
+        *,
+        fps,
+        image_width,
+        image_height,
+    ):
+        target = word_template_key(target)
+        try:
+            frames = np.asarray(frames, dtype=float)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_landmarks", "message": str(exc)},
+            ) from exc
+        if (
+            frames.ndim != 3
+            or frames.shape[1] < lm.N_POINTS
+            or frames.shape[2] < 2
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "invalid_landmarks",
+                    "message": "frames must have shape [T, at least 543, at least 2]",
+                },
+            )
+        has_hand = any(
+            np.isfinite(
+                frames[:, start : start + lm.N_HAND, :2]
+            ).any()
+            for start in (lm.LEFT_HAND_START, lm.RIGHT_HAND_START)
+        )
+        if not has_hand:
+            return _empty_detection(
+                GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)), SCHEMA_VERSION_V2, 3
+            )
+
+        try:
+            # V2 computes one sequence anchor and hand-local features internally.
+            # Keep raw landmarks here to avoid applying the anchor twice.
+            sample = make_feature_sample(
+                frames,
+                fps=fps,
+                label=target,
+                image_width=image_width,
+                image_height=image_height,
+                schema_version=SCHEMA_VERSION_V2,
+                preprocess_options={"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7},
+            )
+        except InsufficientHandDataError:
+            return _empty_detection(
+                GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)),
+                SCHEMA_VERSION_V2, 3, reason="insufficient_hand_tracking",
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_landmarks", "message": str(exc)},
+            ) from exc
+
+        path = DynamicWordError.template_path(target)
+        if not path.is_file():
+            if DynamicWordError.template_dir().is_dir():
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "template_target_not_found",
+                        "message": f"No reference template for target {target!r}.",
+                    },
+                )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "template_data_not_found",
+                    "message": f"Template file does not exist: {path}",
+                },
+            )
+
+        try:
+            path = path.resolve()
+            try:
+                scoring_mtime_ns = path.with_suffix(".scoring.json").stat().st_mtime_ns
+            except FileNotFoundError:
+                scoring_mtime_ns = None
+            templates = DynamicWordError._load_templates(
+                str(path), path.stat().st_mtime_ns, scoring_mtime_ns
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail={"code": "invalid_template_data", "message": str(exc)},
+            ) from exc
+
+        if int(templates.get("schema_version", 1)) != SCHEMA_VERSION_V2:
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "code": "invalid_template_data",
+                    "message": "Dynamic landmark error detection requires schema v2 templates.",
+                },
+            )
+
+        try:
+            return detect_dynamic_errors(sample, target, templates)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "template_target_not_found",
+                    "message": f"No reference template for target {target!r}.",
+                },
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_features", "message": str(exc)},
+            ) from exc
+
+
 # sửa thêm 3 hàm dưới đi từ file feature extraction
 class Features:
     def feature_extract(payload: LandmarkRequest):
@@ -317,7 +555,7 @@ class Error:
         return load_templates(path)
 
     @staticmethod
-    def error_detection(features, target):
+    def error_detection(features, target, max_deviations=1):
         if not np.isfinite(features).all():
             return {
                 "score": None,
@@ -363,7 +601,9 @@ class Error:
             ) from exc
 
         try:
-            return detect_feature_errors(features, target, templates)
+            return detect_feature_errors(
+                features, target, templates, max_deviations=max_deviations
+            )
         except KeyError as exc:
             raise HTTPException(
                 status_code=422,
@@ -379,10 +619,65 @@ class Error:
             ) from exc
 
 
+@lru_cache(maxsize=4)
+def _load_orientation3d(path, modified_time_ns):
+    return o3.load_templates(path)
+
+
+@lru_cache(maxsize=4)
+def _load_skeletons(path):
+    with np.load(path, allow_pickle=False) as d:
+        landmarks = d["landmarks"]
+        return {str(c): landmarks[i] for i, c in enumerate(d["labels"])}
+
+
+def reference_skeletons():
+    """Khung xương mẫu từng chữ (data/reference_skeletons.npz hoặc AI_SKELETON_DATA); {} nếu thiếu.
+
+    Cấp 2 feedback trả khung xương này cho FE vẽ chồng lên tay người học: cổ tay ở gốc,
+    đơn vị = chiều dài lòng bàn tay, x,y dùng được ngay (z chỉ là độ sâu tương đối)."""
+    default = Path(__file__).resolve().parents[1] / "data/reference_skeletons.npz"
+    path = Path(os.environ.get("AI_SKELETON_DATA") or default)
+    if not path.is_file():
+        return {}
+    try:
+        return _load_skeletons(str(path.resolve()))
+    except (ValueError, KeyError, OSError):
+        return {}
+
+
+def orientation3d_templates():
+    """Mẫu hướng 3D (data/orientation3d_templates.npz hoặc AI_ORIENTATION3D_DATA); None nếu thiếu."""
+    default = Path(__file__).resolve().parents[1] / "data/orientation3d_templates.npz"
+    path = Path(os.environ.get("AI_ORIENTATION3D_DATA") or default)
+    if not path.is_file():
+        return None
+    try:
+        return _load_orientation3d(str(path.resolve()), path.stat().st_mtime_ns)
+    except (ValueError, KeyError, OSError):
+        return None
+
+
+def feature_templates():
+    """Mẫu chuẩn 46 đặc trưng đang dùng; None nếu thiếu (chỉ để mô tả, không báo lỗi)."""
+    default = Path(__file__).resolve().parents[1] / "data/error_templates.npz"
+    path = Path(os.environ.get("AI_ERROR_TEMPLATE_DATA") or default)
+    if not path.is_file():
+        return None
+    try:
+        return Error._load_templates(str(path.resolve()), path.stat().st_mtime_ns)
+    except ValueError:
+        return None
+
+
 @asynccontextmanager
 async def lifespan(app):  # khởi tạo Engine và cấu hình FastAPI liên quan đến FE
     app.state.engine = Engine()
     app.state.word_engine = GestureSign()
+    try:
+        reference_word_skeletons()
+    except Exception:
+        pass
     yield
 
 
@@ -439,6 +734,11 @@ def capabilities():  # trả về thông tin cho FE/BE biết service này h�
         "dynamic_letter_modes": {
             "J": "handshape_and_pinky_trajectory",
             "Z": "onnx_DZ_handshape_and_filtered_index_trajectory",
+        },
+        "dynamic_letter_template_feedback": {
+            "endpoint": "attempt",
+            "response_field": "feedback",
+            "targets": ["J", "Z"],
         },
         "dynamic_input_requirements": {
             "endpoint": "attempt",
@@ -531,6 +831,48 @@ class ComponentHistory(BaseModel):
     total_correct: int = Field(default=0, ge=0)
     last_result: Literal["wrong", "correct"] | None = None
     needs_review: bool = False
+    # Theo dõi thêm (tuần 6). Mặc định cho phép history cũ không có các trường này.
+    attempts: int = Field(default=0, ge=0)
+    recent: list[Literal["wrong", "correct"]] = Field(default_factory=list, max_length=10)
+    last_feedback_level: int | None = Field(default=None, ge=1, le=3)
+    feedbacks_shown: int = Field(default=0, ge=0)
+    corrections: int = Field(default=0, ge=0)
+    fixed_after_level: dict[Literal["1", "2", "3"], int] = Field(default_factory=dict)
+
+
+class HistorySummaryRow(BaseModel):
+    """Một dòng bảng lịch sử lỗi để FE hiển thị."""
+
+    component: Literal["H", "L", "O", "M"]
+    error_type: Literal["handshape", "location", "orientation", "movement"]
+    name: str
+    level: int | None
+    wrong_streak: int
+    correct_streak: int
+    total_wrong: int
+    total_correct: int
+    attempts: int
+    recent: list[Literal["wrong", "correct"]]
+    feedbacks_shown: int
+    corrections: int
+    needs_review: bool
+    progress: Literal["no_data", "new_error", "not_improving", "improving", "stable"]
+    progress_label: str
+
+
+class HistorySummaryRequest(BaseModel):
+    history: dict[Literal["H", "L", "O", "M"], ComponentHistory] = Field(default_factory=dict)
+
+
+class HistorySummaryResponse(BaseModel):
+    rows: list[HistorySummaryRow]
+
+
+@app.post("/api/v1/ai/feedback/history-summary", response_model=HistorySummaryResponse)
+def history_summary(payload: HistorySummaryRequest):
+    """Bảng lịch sử lỗi + đánh giá tiến bộ từ history đã lưu (không chấm lượt mới)."""
+    history = {k: v.model_dump() for k, v in payload.history.items()}
+    return {"rows": summarize_history(history)}
 
 
 class FeedbackRequest(AttemptRequest):
@@ -565,10 +907,18 @@ class FeedbackItem(BaseModel):
     level: int = Field(ge=1, le=3)
     message: str
     hint: str
-    hint_source: Literal["deviation", "sign_library", "generic"]
+    hint_source: Literal["deviation", "pair_library", "sign_library", "generic"]
     details: dict | None = None
     visual: dict | None = None
     steps: list | None = None
+    highlight_landmarks: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Chỉ số landmark MediaPipe Hands (0-20) trên tay người học nên tô nổi bật: "
+            "hình dạng = các ngón được nhắc trong hint, hướng = lòng bàn tay, "
+            "vị trí = cổ tay. Rỗng khi hint là gợi ý chung."
+        ),
+    )
 
 
 class BackendAttemptError(BaseModel):
@@ -601,6 +951,14 @@ class FeedbackResponse(BaseModel):
         )
     )
     results: dict[str, Literal["correct", "wrong"]]
+    suppressed_components: list[Literal["H", "L", "O", "M"]] = Field(
+        default_factory=list,
+        description=(
+            "Thành phần mẫu chuẩn cũng thấy lệch nhưng KHÔNG tính là sai, vì chỉ thành phần "
+            "lệch nặng nhất được tính (mẫu chuẩn còn báo nhầm). Không cập nhật lịch sử, "
+            "không sinh feedback; chỉ để log/phân tích."
+        ),
+    )
     feedbacks: list[FeedbackItem]
     feedback_level: int | None = Field(
         default=None, description="Cấp của feedback ưu tiên; gửi BE làm client_feedback_level"
@@ -610,24 +968,104 @@ class FeedbackResponse(BaseModel):
     )
     needs_review: list[str]
     history: dict
+    history_summary: list[HistorySummaryRow] = Field(
+        description="Bảng lịch sử lỗi theo thành phần sau lượt này (để hiển thị)"
+    )
     detection: dict | None = None
+    similar_sign: dict | None = Field(
+        default=None,
+        description=(
+            "Khi classifier nhận ra chữ khác đủ chắc: {label, confidence, message}. "
+            "message cũng được đặt trước hint của feedback đầu tiên."
+        ),
+    )
+    descriptors: dict | None = Field(
+        default=None,
+        description=(
+            "Mô tả dễ đọc 4 thành phần (không dùng để chấm): learner = tay người học "
+            "(ngón duỗi/gập [cái, trỏ, giữa, áp út, út], hướng 3D, vị trí, chuyển động J/Z); "
+            "reference = mẫu của chữ mục tiêu; finger_mismatch = các ngón khác mẫu."
+        ),
+    )
     feedback_version: str = FEEDBACK_VERSION
+
+
+def _template_hand_frames(payload: AttemptRequest):
+    """Landmark từng frame, đã lật về cùng chiều tay với mẫu chuẩn (tay trái -> lật x).
+
+    Đặc trưng hình dạng không đổi khi lật; hướng và vị trí thì có, nên người thuận tay
+    trái trước đây bị so ngược chiều với mẫu (làm bằng tay phải)."""
+    return [
+        None if f.landmarks is None else o3.to_template_hand(f.landmarks, f.handedness)
+        for f in payload.frames
+    ]
 
 
 def _median_features(payload: AttemptRequest):
     """Trung vị đặc trưng 46 chiều trên các frame có tay; None nếu không frame nào dùng được."""
     rows = []
-    for frame in payload.frames:
-        if frame.landmarks is None:
+    for landmarks in _template_hand_frames(payload):
+        if landmarks is None:
             continue
         try:
             normalized = fe.preprocess_hand(
-                frame.landmarks, payload.image_width, payload.image_height
+                landmarks, payload.image_width, payload.image_height
             )
             rows.append(fe.extract_static_phonological_features(normalized))
         except ValueError:
             continue
     return np.median(np.asarray(rows), axis=0) if rows else None
+
+
+def _orientation_3d(payload: AttemptRequest, target):
+    """So hướng 3D của lượt thử với mẫu; None nếu thiếu mẫu hoặc không tính được."""
+    templates = orientation3d_templates()
+    if not templates or target not in templates:
+        return None
+    axes = o3.attempt_axes(
+        [(f.landmarks, f.handedness) for f in payload.frames],
+        payload.image_width,
+        payload.image_height,
+    )
+    return None if axes is None else o3.compare(axes, templates[target])
+
+
+FINGER_KEYS = ("thumb", "index", "middle", "ring", "pinky")
+
+
+def _descriptors(payload: AttemptRequest, target, dynamic, angle_3d):
+    """Mô tả dễ đọc 4 thành phần của người học và của mẫu (để hiển thị/log)."""
+    learner = describe_attempt(
+        _template_hand_frames(payload),
+        payload.image_width,
+        payload.image_height,
+        timestamps_ms=[f.timestamp_ms for f in payload.frames],
+        motion_point={"J": 20, "Z": 8}.get(target, 0),
+    )
+    if learner is None:
+        return None
+    if not dynamic:
+        # Ký hiệu tĩnh: cổ tay dịch chuyển chỉ là rung tay, không mô tả như chuyển động.
+        learner["movement"] = None
+    reference = {}
+    templates = feature_templates()
+    if templates and target in templates:
+        reference["handshape"] = reference_finger_states(templates[target][0])
+        mine, theirs = learner["handshape"]["vector"], reference["handshape"]["vector"]
+        reference["finger_mismatch"] = [
+            name for name, a, b in zip(FINGER_KEYS, mine, theirs) if a != b
+        ]
+    if angle_3d:
+        learner["orientation"] = angle_3d["learner"]
+        reference["orientation"] = angle_3d["reference"]
+    else:
+        axes = o3.attempt_axes(
+            [(f.landmarks, f.handedness) for f in payload.frames],
+            payload.image_width,
+            payload.image_height,
+        )
+        learner["orientation"] = None if axes is None else o3.describe(*axes)
+    return {"learner": learner, "reference": reference or None}
 
 
 def _severity(component, info):
@@ -641,6 +1079,89 @@ def _severity(component, info):
 # Ai gọi: FE (phương án B) gọi thay cho /predict/attempt, giữ history theo
 # (người học, ký hiệu, phiên), rồi gửi errors + feedback_level sang BE /attempts.
 # AI Server không lưu trạng thái giữa các request.
+def _jz_diagnostics(payload: FeedbackRequest, recog):
+    """J/Z: đủ dữ liệu để biết lượt bị loại ở bước nào và chạy lại offline.
+
+    motion_details = lý do của luật quỹ đạo (hình tay qua cổng chưa, quỹ đạo khớp chưa);
+    frame_timing = khoảng cách giữa các khung (AI yêu cầu <= 250 ms, >= 15 khung);
+    frames = khung gốc (chưa lật) kèm thời điểm, để phát lại qua /feedback."""
+    ts = [f.timestamp_ms for f in payload.frames]
+    gaps = [b - a for a, b in zip(ts, ts[1:])]
+    return {
+        "motion_details": getattr(recog, "motion_details", None),
+        "frame_timing": {
+            "n_frames": len(ts),
+            "span_ms": (ts[-1] - ts[0]) if ts else 0,
+            "max_gap_ms": max(gaps) if gaps else None,
+            "n_gaps_over_250ms": sum(g > 250 for g in gaps),
+            "n_frames_without_hand": sum(f.landmarks is None for f in payload.frames),
+        },
+        "frames": [
+            {"t": f.timestamp_ms, "h": f.handedness, "lm": f.landmarks}
+            for f in payload.frames
+        ],
+        "image_size": [payload.image_width, payload.image_height],
+    }
+
+
+def _feedback_log_record(payload: FeedbackRequest, out: FeedbackResponse, recog=None):
+    """Một dòng JSONL (AI_FEEDBACK_LOG): landmark + kết quả để phân tích offline.
+
+    landmark đã về cùng chiều tay với mẫu chuẩn (tay trái được lật x); detection
+    được rút gọn (score/strength/số lệch + angle_3d) vì landmark giữ đủ để tính lại."""
+    frames = [f for f in _template_hand_frames(payload) if f is not None]
+    detection_trimmed = {}
+    for group, comp in ((out.detection or {}).get("components") or {}).items():
+        trimmed = {
+            "score": comp.get("score"),
+            "strength": comp.get("strength"),
+            "n_deviations": len(comp.get("deviations") or []),
+        }
+        if comp.get("angle_3d") is not None:
+            trimmed["angle_3d"] = {
+                "accepted": comp["angle_3d"].get("accepted"),
+                "excess": comp["angle_3d"].get("excess"),
+            }
+        detection_trimmed[group] = trimmed
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "request_id": out.request_id,
+        "client_attempt_id": out.client_attempt_id,
+        "target": out.target_label,
+        "mode": out.mode,
+        "feedback_version": out.feedback_version,
+        "n_frames": len(payload.frames),
+        "n_frames_with_hand": len(frames),
+        "handedness": payload.frames[0].handedness if payload.frames else None,
+        "median_landmarks": np.median(np.stack(frames), 0).tolist() if frames else None,
+        "recognition": {
+            "status": out.recognition.status,
+            "predicted_label": out.recognition.predicted_label,
+            "model_confidence": out.recognition.model_confidence,
+            "stability": out.recognition.stability,
+        },
+        "status": out.status,
+        "reason": out.reason,
+        "is_correct": out.is_correct,
+        "diagnosis_source": out.diagnosis_source,
+        "results": out.results,
+        "suppressed_components": out.suppressed_components,
+        "feedback_level": out.feedback_level,
+        "feedbacks": [
+            {k: getattr(fb, k) for k in ("component", "level", "hint_source", "hint")}
+            for fb in out.feedbacks
+        ],
+        "errors": [e.model_dump() for e in out.errors],
+        "history": out.history,
+        "detection_trimmed": detection_trimmed,
+        **(
+            {"jz": _jz_diagnostics(payload, recog)}
+            if recog is not None and out.target_label in {"J", "Z"}
+            else {}
+        ),
+    }
+
+
 @app.post("/api/v1/ai/feedback", response_model=FeedbackResponse)
 def feedback(payload: FeedbackRequest):
     engine = app.state.engine
@@ -664,13 +1185,28 @@ def feedback(payload: FeedbackRequest):
         "recognition": recognition,
     }
 
+    # J/Z: hình tay đã qua kiểm tra (classifier thấy I/J hoặc D/Z) nhưng quỹ đạo không khớp
+    # -> đây là lỗi CHUYỂN ĐỘNG, chấm sai M kèm gợi ý theo số đo, thay vì bỏ qua lượt.
+    motion_details = recog.motion_details or {}
+    motion_only_wrong = bool(
+        target in {"J", "Z"}
+        and recog.status == "uncertain"
+        and motion_details.get("handshape_assessed")
+        and (motion_details.get("shape_gate_passed") or {}).get(target)
+        and motion_details.get("reason")
+        in ("motion_or_handshape_not_confirmed", "index_path_not_confirmed")
+    )
+
     # Lượt không chấm được: không tính đúng/sai, không đổi lịch sử (báo cáo 4.2.3).
-    if recog.status != "recognized":
-        return FeedbackResponse(
+    if recog.status != "recognized" and not motion_only_wrong:
+        out = FeedbackResponse(
             **base, status="not_evaluated", reason=recog.status, is_correct=None,
             diagnosis_source="none", results={}, feedbacks=[], feedback_level=None,
             errors=[], needs_review=[], history=history,
+            history_summary=summarize_history(history),
         )
+        log_feedback(_feedback_log_record(payload, out, recog))
+        return out
 
     dynamic = target in {"J", "Z"}
     components = ("H", "M") if dynamic else ("H", "O", "L")
@@ -679,19 +1215,37 @@ def feedback(payload: FeedbackRequest):
         features = _median_features(payload)
         if features is not None:
             try:
-                detection = Error.error_detection(features, target)
+                # Lấy mọi đặc trưng lệch để gom gợi ý theo ngón (feedback_generation).
+                detection = Error.error_detection(features, target, max_deviations=None)
             except HTTPException:
                 # Thiếu/hỏng file mẫu chuẩn hoặc chưa có mẫu cho chữ này:
                 # vẫn trả feedback dựa trên classifier thay vì làm hỏng lượt chấm.
                 detection = None
+    angle_3d = None if dynamic else _orientation_3d(payload, target)
+    if detection and not detection.get("errors") and angle_3d:
+        # Hướng chấm theo góc 3D (xem primary_component_results), giữ đặc trưng 2D để log.
+        detection["components"]["orientation"]["angle_3d"] = angle_3d
 
+    suppressed = []
     if recog.matches_target:
         # Classifier xác nhận đúng chữ: coi mọi thành phần là đúng, bỏ qua các
         # sai lệch đặc trưng (detection hiện còn báo nhầm nhiều).
         component_results = {c: True for c in components}
         source = "feature_templates" if detection else "classifier_only"
+        if palm_flipped(angle_3d):
+            # Ngoại lệ: classifier không phân biệt lòng/mu bàn tay, nên lật tay hẳn
+            # (góc 3D >= PALM_FLIP_DEG) vẫn tính SAI hướng dù classifier ra đúng chữ.
+            component_results["O"] = False
+            if detection is None or detection.get("errors"):
+                # Thiếu mẫu chuẩn đặc trưng: tạo detection tối thiểu để có gợi ý hướng 3D.
+                detection = {"components": {"orientation": {
+                    "score": 0.0, "deviations": [], "angle_3d": angle_3d,
+                }}}
+            source = "feature_templates"
     else:
-        derived = component_results_from_detection(detection) if detection else {}
+        # Classifier xác nhận sai: mẫu chuẩn chỉ dùng để chọn MỘT thành phần sai
+        # nặng nhất; các thành phần lệch khác bị bỏ qua (xem primary_component_results).
+        derived, suppressed = primary_component_results(detection)
         if derived and not all(derived.values()):
             component_results, source = derived, "feature_templates"
         else:
@@ -703,18 +1257,48 @@ def feedback(payload: FeedbackRequest):
                 and (recog.motion_details or {}).get("shape_gate_passed", {}).get(target)
             )
             component_results = {"M": False} if shape_ok else {"H": False}
-            source = "classifier_only"
+            source, suppressed = "classifier_only", []
 
+    looks_like = (
+        None if recog.matches_target
+        else similar_sign(
+            target,
+            recog.predicted_label,
+            # J/Z: nhãn chỉ có khi luật quỹ đạo + hình tay cùng khớp, không có độ tin cậy số.
+            1.0 if dynamic and recog.model_confidence is None else recog.model_confidence,
+        )
+    )
+    focus = pair_features(target, looks_like["label"]) if looks_like else frozenset()
+    if focus and detection and not detection.get("errors"):
+        detection["components"]["handshape"]["focus_features"] = sorted(focus)
+    # Cặp chữ yếu (PAIR_HINTS): câu cố định theo chữ classifier nhìn thấy, kể cả khi
+    # cặp không đủ 2 đặc trưng để có focus_features.
+    if looks_like and detection and not detection.get("errors"):
+        detection["components"]["handshape"]["similar_label"] = looks_like["label"]
+    feedback_detection = detection if source == "feature_templates" else None
+    if dynamic:
+        # J/Z: số đo quỹ đạo để gợi ý chuyển động cụ thể (movement_hint).
+        measurements = ((recog.motion_details or {}).get("measurements") or {}).get(target)
+        if measurements:
+            feedback_detection = {
+                "components": {"movement": {"score": None, "deviations": [], "motion": measurements}}
+            }
     out = evaluate_attempt(
         history,
         target,
-        detection if source == "feature_templates" else None,
+        feedback_detection,
         mode=payload.mode,
         version="V2" if dynamic else "V1",
         max_feedbacks=payload.max_feedbacks,
         component_results=component_results,
     )
+    # Cấp 2: khung xương mẫu; Cấp 3: các bước. Fixed luôn cấp 1 nên không bao giờ có.
+    attach_level2_3(out["feedbacks"], target, reference_skeletons())
     infos = error_infos_from_detection(detection) if source == "feature_templates" else {}
+    if looks_like and out["feedbacks"]:
+        # Đặt "Hình như bạn đang làm chữ X…" trước cách sửa của feedback ưu tiên.
+        first = out["feedbacks"][0]
+        first["hint"] = f"{looks_like['message']} {first['hint']}"
     feedbacks = [
         FeedbackItem(**fb, error_type=COMPONENT_TO_GROUP[fb["component"]])
         for fb in out["feedbacks"]
@@ -727,20 +1311,27 @@ def feedback(payload: FeedbackRequest):
         )
         for fb in feedbacks
     ]
-    return FeedbackResponse(
+    out_response = FeedbackResponse(
         **base,
         status=out["status"],
         reason=None,
-        is_correct=bool(recog.matches_target),
+        # Đúng = classifier ra đúng chữ VÀ không thành phần nào bị tính sai (ngoại lệ lật tay).
+        is_correct=bool(recog.matches_target) and all(component_results.values()),
         diagnosis_source=source,
         results=out["results"],
+        suppressed_components=suppressed,
         feedbacks=feedbacks,
         feedback_level=feedbacks[0].level if feedbacks else None,
         errors=errors,
         needs_review=out["needs_review"],
         history=out["history"],
+        history_summary=out["history_summary"],
         detection=detection,
+        similar_sign=looks_like,
+        descriptors=_descriptors(payload, target, dynamic, angle_3d),
     )
+    log_feedback(_feedback_log_record(payload, out_response, recog))
+    return out_response
 
 
 # riêng cho J/Z
@@ -749,9 +1340,12 @@ def attempt_prediction(payload: AttemptRequest):
     return app.state.engine.attempt(payload)
 
 
-Point = tuple[Annotated[FiniteFloat, Field(ge=-100, le=100)],
-              Annotated[FiniteFloat, Field(ge=-100, le=100)],
-              Annotated[FiniteFloat, Field(ge=-100, le=100)]]
+# code thêm
+Point = tuple[
+    Annotated[FiniteFloat, Field(ge=-100, le=100)],
+    Annotated[FiniteFloat, Field(ge=-100, le=100)],
+    Annotated[FiniteFloat, Field(ge=-100, le=100)],
+]
 Hand = Annotated[list[Point | None], Field(min_length=21, max_length=21)]
 
 
@@ -759,8 +1353,12 @@ class WordFrame(BaseModel):
     model_config = ConfigDict(extra="forbid")
     left_hand: Hand | None = None
     right_hand: Hand | None = None
-    pose: Annotated[list[Point | None], Field(min_length=33, max_length=33)] | None = None
-    face: Annotated[list[Point | None], Field(min_length=468, max_length=468)] | None = None
+    pose: Annotated[list[Point | None], Field(min_length=33, max_length=33)] | None = (
+        None
+    )
+    face: (
+        Annotated[list[Point | None], Field(min_length=468, max_length=468)] | None
+    ) = None
 
 
 class WordRequest(BaseModel):
@@ -768,7 +1366,9 @@ class WordRequest(BaseModel):
     client_attempt_id: str = Field(min_length=1, max_length=80)
     target_label: str = Field(min_length=1, max_length=80)
     fps: FiniteFloat = Field(ge=1, le=120)
-    coordinate_space: Literal["mediapipe_holistic_image_normalized_v1"] = "mediapipe_holistic_image_normalized_v1"
+    coordinate_space: Literal["mediapipe_holistic_image_normalized_v1"] = (
+        "mediapipe_holistic_image_normalized_v1"
+    )
     mirrored: Literal[False] = False
     frames: list[WordFrame] = Field(min_length=1, max_length=600)
 
@@ -785,13 +1385,121 @@ class WordPrediction(Prediction):
     frames_usable: int
 
 
+class WordErrorRequest(WordRequest):
+    image_width: int = Field(gt=0, le=8192)
+    image_height: int = Field(gt=0, le=8192)
+
+
+def word_frame_points(frames):
+    points = np.full((len(frames), lm.N_POINTS, 3), np.nan, dtype=np.float32)
+    for index, frame in enumerate(frames):
+        for part, start in lm.TYPE_OFFSETS.items():
+            values = getattr(frame, part)
+            if values is not None:
+                points[index, start:start + lm.TYPE_SIZES[part]] = [
+                    point if point is not None else (np.nan, np.nan, np.nan)
+                    for point in values
+                ]
+    return points
+
+
+@app.post("/api/v1/ai/words/errors")
+def word_errors(payload: WordErrorRequest):
+    target = payload.target_label.strip().upper()
+    detection = DynamicWordError.error_detection(
+        word_frame_points(payload.frames), target, fps=payload.fps,
+        image_width=payload.image_width, image_height=payload.image_height,
+    )
+    return jsonable_encoder(
+        {"client_attempt_id": payload.client_attempt_id, "target_label": target,
+         "error_detection": detection},
+        custom_encoder={np.ndarray: lambda a: a.tolist(), np.generic: lambda v: v.item()},
+    )
+
+
+@lru_cache(maxsize=4)
+def _load_word_skeletons(directory, signature):
+    sequences = {}
+    for path in sorted(Path(directory).glob("*.npz")):
+        try:
+            tpl = load_dynamic_templates(str(path))
+        except (OSError, ValueError):
+            continue
+        if int(tpl.get("schema_version", 1)) != SCHEMA_VERSION_V2:
+            continue
+        means = np.asarray(tpl["means"], dtype=float)
+        if means.ndim != 3 or means.shape[0] < 1 or means.shape[2] < 106:
+            continue
+        seq = means[0]
+        indices = np.linspace(0, len(seq) - 1, min(12, len(seq)), dtype=int)
+        other_active = np.abs(seq[:, 42:84]).max(axis=1) > 1e-4
+        two_handed = int(other_active.sum()) >= len(seq) // 2
+        frames = []
+        for t in indices:
+            dom = seq[t, 0:42].reshape(21, 2)
+            oth = seq[t, 42:84].reshape(21, 2)
+            frames.append(
+                {
+                    "dominant_hand": [[round(float(x), 4), round(float(y), 4)] for x, y in dom],
+                    "other_hand": (
+                        [[round(float(x), 4), round(float(y), 4)] for x, y in oth]
+                        if two_handed and bool(other_active[t])
+                        else None
+                    ),
+                    "shoulders": {
+                        "left": [round(float(seq[t, 94]), 4), round(float(seq[t, 95]), 4)],
+                        "right": [round(float(seq[t, 96]), 4), round(float(seq[t, 97]), 4)],
+                        "nose": [round(float(seq[t, 84]), 4), round(float(seq[t, 85]), 4)],
+                    },
+                }
+            )
+        sequences[word_key(path.stem)] = {
+            "type": "reference_word_sequence",
+            "unit": "shoulder_width",
+            "frames": frames,
+        }
+    return sequences
+
+
+def reference_word_skeletons():
+    """Chuỗi khung xương mẫu 12 frame cho từ động (từ models/word_templates/*.npz)."""
+    directory = DynamicWordError.template_dir()
+    if not directory.is_dir():
+        return {}
+    signature = tuple(
+        (p.name, p.stat().st_mtime_ns) for p in sorted(directory.glob("*.npz"))
+    )
+    return _load_word_skeletons(str(directory.resolve()), signature)
+
+
+@app.get("/api/v1/ai/words/reference/{target_label}")
+def word_reference(target_label: str):
+    key = word_key(target_label)
+    skel = reference_word_skeletons().get(key)
+    if skel is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "reference_not_found", "message": f"No reference skeleton for {key!r}."},
+        )
+    return {"target_label": key, "visual": skel}
+
+
 @app.get("/api/v1/ai/words/capabilities")
 def word_capabilities():
     engine = app.state.word_engine
+    tpl_dir = DynamicWordError.template_dir()
+    calibrated = (
+        sorted(p.stem for p in tpl_dir.glob("*.npz"))
+        if tpl_dir.is_dir()
+        else []
+    )
     return {
         "model_version": engine.meta["version"],
         "feature_version": str(engine.meta["featureVersion"]),
         "supported_targets": [row["label"] for row in engine.labels if row["shipped"]],
+        "calibrated_templates": calibrated,
+        "word_error_endpoint": "/api/v1/ai/words/errors",
+        "word_feedback_endpoint": "/api/v1/ai/words/feedback",
         "coordinate_space": "mediapipe_holistic_image_normalized_v1",
         "mirrored": False,
         "max_duration_ms": 5000,
@@ -799,23 +1507,368 @@ def word_capabilities():
     }
 
 
+class WordFeedbackRequest(WordErrorRequest):
+    mode: Literal["fixed", "adaptive"] = "adaptive"
+    history: dict[Literal["H", "L", "O", "M"], ComponentHistory] = Field(
+        default_factory=dict
+    )
+    max_feedbacks: int = Field(default=1, ge=1, le=4)
+
+
+class WordFeedbackResponse(BaseModel):
+    request_id: str
+    client_attempt_id: str
+    target_label: str
+    mode: Literal["fixed", "adaptive"]
+    status: Literal["correct", "has_errors", "not_evaluated"]
+    reason: str | None = None
+    is_correct: bool | None = None
+    recognition: RecognitionSummary
+    diagnosis_source: Literal[
+        "dynamic_templates", "safe_fallback", "classifier_only", "none"
+    ]
+    results: dict[str, Literal["correct", "wrong"]]
+    suppressed_components: list[Literal["H", "L", "O", "M"]] = Field(default_factory=list)
+    component_statuses: dict[Literal["H", "L", "O", "M"], Literal["ok", "warn", "error"]] | None = None
+    feedbacks: list[FeedbackItem]
+    feedback_level: int | None = None
+    errors: list[BackendAttemptError]
+    needs_review: list[str]
+    history: dict
+    history_summary: list[HistorySummaryRow]
+    detection: dict | None = None
+    similar_sign: dict | None = None
+    feedback_version: str = FEEDBACK_VERSION
+
+
+def _word_feedback_log_record(payload: WordFeedbackRequest, out: WordFeedbackResponse):
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "request_id": out.request_id,
+        "client_attempt_id": out.client_attempt_id,
+        "target": out.target_label,
+        "mode": out.mode,
+        "feedback_version": out.feedback_version,
+        "n_frames": len(payload.frames),
+        "recognition": {
+            "status": out.recognition.status,
+            "predicted_label": out.recognition.predicted_label,
+            "model_confidence": out.recognition.model_confidence,
+        },
+        "status": out.status,
+        "reason": out.reason,
+        "is_correct": out.is_correct,
+        "diagnosis_source": out.diagnosis_source,
+        "results": out.results,
+        "suppressed_components": out.suppressed_components,
+        "feedback_level": out.feedback_level,
+        "feedbacks": [
+            {k: getattr(fb, k) for k in ("component", "level", "hint_source", "hint")}
+            for fb in out.feedbacks
+        ],
+        "errors": [e.model_dump() for e in out.errors],
+        "history": out.history,
+    }
+
+
+@app.post("/api/v1/ai/words/feedback", response_model=WordFeedbackResponse)
+def word_feedback(payload: WordFeedbackRequest):
+    engine = app.state.word_engine
+    target = engine.targets.get(label_key(payload.target_label))
+    canonical = word_key(target or payload.target_label)
+    display_target = target or payload.target_label.strip().upper()
+    history = {k: v.model_dump() for k, v in payload.history.items()}
+
+    status, _, guesses = (
+        ("unsupported_target", 0, [])
+        if target is None
+        else engine.predict(payload.frames, payload.fps)
+    )
+    valid = status == "recognized"
+    pred_label, pred_score = guesses[0] if valid else (None, None)
+    matches_target = (
+        (word_key(pred_label) == canonical) if valid and pred_label else None
+    )
+    recognition = RecognitionSummary(
+        status=status,
+        predicted_label=pred_label,
+        matches_target=matches_target,
+        model_confidence=pred_score,
+        stability=None,
+        model_version=engine.meta["version"],
+        recognition_method="gesturesign_onnx",
+    )
+    base = {
+        "request_id": str(uuid4()),
+        "client_attempt_id": payload.client_attempt_id,
+        "target_label": canonical,
+        "mode": payload.mode,
+        "recognition": recognition,
+    }
+
+    if status != "recognized":
+        uncertain_feedbacks = []
+        uncertain_source = "none"
+        if status == "uncertain" and target is not None:
+            n_frames = max(len(payload.frames), 1)
+            pose_ratio = sum(1 for f in payload.frames if f.pose is not None) / n_frames
+            hand_ratio = sum(
+                1 for f in payload.frames if (f.left_hand is not None or f.right_hand is not None)
+            ) / n_frames
+            if pose_ratio < 0.5 or hand_ratio < 0.4:
+                uncertain_feedbacks = [
+                    FeedbackItem(
+                        component="L",
+                        message="AI chưa nhìn rõ đủ người và tay.",
+                        hint="Lùi ra một chút để camera thấy rõ cả mặt, vai và bàn tay rồi thử lại nhé.",
+                        level=1,
+                        error_type="location",
+                        hint_source="generic",
+                    )
+                ]
+                uncertain_source = "safe_fallback"
+            else:
+                detection = None
+                try:
+                    detection = DynamicWordError.error_detection(
+                        word_frame_points(payload.frames),
+                        canonical,
+                        fps=payload.fps,
+                        image_width=payload.image_width,
+                        image_height=payload.image_height,
+                    )
+                except HTTPException:
+                    detection = None
+                if detection is not None:
+                    diag = safe_word_diagnosis(detection, canonical)
+                    infos = word_error_infos(detection, canonical)
+                    if diag["specific"]:
+                        primary = next((c for c, ok in diag["results"].items() if not ok), "M")
+                        hint = (
+                            (infos.get(primary) or {}).get("word_hint")
+                            or GENERIC_WORD_HINTS.get(primary)
+                            or SAFE_FALLBACK_HINT
+                        )
+                        uncertain_feedbacks = [
+                            FeedbackItem(
+                                component=primary,
+                                message="AI chưa nhận ra rõ từ này, nhưng thấy một điểm bạn có thể chỉnh ngay:",
+                                hint=hint,
+                                level=1,
+                                error_type=COMPONENT_TO_GROUP[primary],
+                                hint_source="deviation",
+                            )
+                        ]
+                        uncertain_source = "dynamic_templates"
+                    else:
+                        uncertain_feedbacks = [
+                            FeedbackItem(
+                                component="M",
+                                message="AI chưa nhìn rõ chuyển động của từ này.",
+                                hint="Làm động tác rõ ràng, chậm rãi hơn một chút và giữ đủ mặt, vai, tay trong khung nhé.",
+                                level=1,
+                                error_type="movement",
+                                hint_source="generic",
+                            )
+                        ]
+                        uncertain_source = "safe_fallback"
+                else:
+                    uncertain_feedbacks = [
+                        FeedbackItem(
+                            component="M",
+                            message="AI chưa nhìn rõ chuyển động của từ này.",
+                            hint="Làm động tác rõ ràng, chậm rãi hơn một chút và giữ đủ mặt, vai, tay trong khung nhé.",
+                            level=1,
+                            error_type="movement",
+                            hint_source="generic",
+                        )
+                    ]
+                    uncertain_source = "safe_fallback"
+
+        out_resp = WordFeedbackResponse(
+            **base,
+            status="not_evaluated",
+            reason=status,
+            is_correct=None,
+            diagnosis_source=uncertain_source,
+            results={},
+            feedbacks=uncertain_feedbacks,
+            feedback_level=uncertain_feedbacks[0].level if uncertain_feedbacks else None,
+            errors=[],
+            needs_review=[],
+            history=history,
+            history_summary=summarize_history(history),
+        )
+        log_feedback(_word_feedback_log_record(payload, out_resp))
+        return out_resp
+
+    if matches_target:
+        # Classifier-first: đã nhận đúng từ -> khen và cập nhật đúng, không bới lỗi nhỏ.
+        out = evaluate_attempt(
+            history,
+            canonical,
+            None,
+            mode=payload.mode,
+            version="V2",
+            max_feedbacks=payload.max_feedbacks,
+            component_results={c: True for c in ("H", "L", "O", "M")},
+            error_infos={},
+        )
+        out_resp = WordFeedbackResponse(
+            **base,
+            status=out["status"],
+            reason=None,
+            is_correct=True,
+            diagnosis_source="classifier_only",
+            results=out["results"],
+            suppressed_components=[],
+            feedbacks=[],
+            feedback_level=None,
+            errors=[],
+            needs_review=out["needs_review"],
+            history=out["history"],
+            history_summary=out["history_summary"],
+        )
+        log_feedback(_word_feedback_log_record(payload, out_resp))
+        return out_resp
+
+    # Classifier nhận sai từ -> chạy detector động + chẩn đoán an toàn.
+    detection = None
+    try:
+        detection = DynamicWordError.error_detection(
+            word_frame_points(payload.frames),
+            canonical,
+            fps=payload.fps,
+            image_width=payload.image_width,
+            image_height=payload.image_height,
+        )
+    except HTTPException:
+        detection = None
+
+    diag = safe_word_diagnosis(detection, canonical)
+    infos = word_error_infos(detection, canonical)
+    used_pair_hint = False
+    if not diag["specific"]:
+        pair_hint = WORD_PAIR_HINTS.get((canonical, word_key(pred_label))) if pred_label else None
+        for comp in infos:
+            if pair_hint:
+                infos[comp]["word_hint"] = pair_hint
+                infos[comp]["word_hint_source"] = "pair_library"
+                used_pair_hint = True
+            else:
+                infos[comp]["word_hint"] = word_fallback_hint(comp, canonical, pred_label)
+                infos[comp]["word_hint_source"] = diag["safe_hint_source"]
+        source = "classifier_only" if detection is None else diag["diagnosis_source"]
+    else:
+        source = diag["diagnosis_source"]
+
+    looks_like = (
+        None
+        if not pred_label or pred_score is None or pred_score < 0.6
+        else {
+            "label": pred_label,
+            "confidence": round(float(pred_score), 3),
+            "message": f"Hình như bạn đang làm từ {pred_label}, chưa phải từ {display_target}.",
+        }
+    )
+
+    initial_levels = word_initial_levels(detection, diag)
+    out = evaluate_attempt(
+        history,
+        canonical,
+        detection,
+        mode=payload.mode,
+        version="V2",
+        initial_levels=initial_levels,
+        max_feedbacks=payload.max_feedbacks,
+        component_results=diag["results"],
+        error_infos=infos,
+        wrong_threshold=WORD_WRONG_THRESHOLD,
+    )
+    attach_level2_3(
+        out["feedbacks"],
+        canonical,
+        word_skeletons=reference_word_skeletons(),
+    )
+    if out["feedbacks"]:
+        first = out["feedbacks"][0]
+        if first.get("component") == "H" and infos["H"].get("word_highlight_landmarks"):
+            first["highlight_landmarks"] = infos["H"]["word_highlight_landmarks"]
+        if looks_like and not used_pair_hint:
+            first["hint"] = f"{looks_like['message']} {first['hint']}"
+
+    feedbacks = [
+        FeedbackItem(**fb, error_type=COMPONENT_TO_GROUP[fb["component"]])
+        for fb in out["feedbacks"]
+    ]
+    errors = [
+        BackendAttemptError(
+            type=fb.error_type,
+            severity=word_severity(infos.get(fb.component)),
+            details=f"L{fb.level}: {fb.message} {fb.hint}",
+        )
+        for fb in feedbacks
+    ]
+    encoded_detection = (
+        jsonable_encoder(
+            detection,
+            custom_encoder={np.ndarray: lambda a: a.tolist(), np.generic: lambda v: v.item()},
+        )
+        if detection is not None
+        else None
+    )
+    out_resp = WordFeedbackResponse(
+        **base,
+        status=out["status"],
+        reason=None,
+        is_correct=False,
+        diagnosis_source=source,
+        results=out["results"],
+        suppressed_components=diag["suppressed"],
+        component_statuses=word_component_statuses(
+            detection, feedbacks[0].component if feedbacks else None
+        ),
+        feedbacks=feedbacks,
+        feedback_level=feedbacks[0].level if feedbacks else None,
+        errors=errors,
+        needs_review=out["needs_review"],
+        history=out["history"],
+        history_summary=out["history_summary"],
+        detection=encoded_detection,
+        similar_sign=looks_like,
+    )
+    log_feedback(_word_feedback_log_record(payload, out_resp))
+    return out_resp
+
+
 @app.post("/api/v1/ai/predict/word", response_model=WordPrediction)
 def word_prediction(payload: WordRequest):
     started = time.perf_counter()
     engine = app.state.word_engine
     target = engine.targets.get(label_key(payload.target_label))
-    status, usable, guesses = ("unsupported_target", 0, []) if target is None else engine.predict(
-        payload.frames, payload.fps
+    status, usable, guesses = (
+        ("unsupported_target", 0, [])
+        if target is None
+        else engine.predict(payload.frames, payload.fps)
     )
     valid = status == "recognized"
     label, score = guesses[0] if valid else (None, None)
     return WordPrediction(
-        request_id=str(uuid4()), client_attempt_id=payload.client_attempt_id,
-        target_label=target or payload.target_label, status=status, valid=valid,
-        predicted_label=label, predicted_sign=label, score=score, model_confidence=score,
+        request_id=str(uuid4()),
+        client_attempt_id=payload.client_attempt_id,
+        target_label=target or payload.target_label,
+        status=status,
+        valid=valid,
+        predicted_label=label,
+        predicted_sign=label,
+        score=score,
+        model_confidence=score,
         matches_target=(label == target) if valid else None,
         top3=[Candidate(label=name, score=prob) for name, prob in guesses],
-        model_version=engine.meta["version"], feature_version=str(engine.meta["featureVersion"]),
-        recognition_method="gesturesign_onnx", frames_received=len(payload.frames),
-        frames_usable=usable, processing_ms=(time.perf_counter() - started) * 1000,
+        model_version=engine.meta["version"],
+        feature_version=str(engine.meta["featureVersion"]),
+        recognition_method="gesturesign_onnx",
+        frames_received=len(payload.frames),
+        frames_usable=usable,
+        processing_ms=(time.perf_counter() - started) * 1000,
     )

@@ -1,0 +1,252 @@
+{
+  "square_aspect_assumption": {
+    "all_components": {
+      "components": {
+        "handshape": {
+          "score": 60.2,
+          "deviations": [
+            {
+              "feature": "holistic_feature_202",
+              "time_step": 29,
+              "reference": 1.5689,
+              "actual": -0.4163,
+              "delta": -1.9852,
+              "unit": "normalized",
+              "z_score": -34.92
+            }
+          ]
+        },
+        "orientation": {
+          "score": 31.1,
+          "deviations": [
+            {
+              "feature": "dominant_forearm_x",
+              "time_step": 8,
+              "reference": -0.7408,
+              "actual": 0.3617,
+              "delta": 1.1025,
+              "unit": "normalized",
+              "z_score": 22.05
+            }
+          ]
+        },
+        "location": {
+          "score": 34.0,
+          "deviations": [
+            {
+              "feature": "holistic_feature_24",
+              "time_step": 29,
+              "reference": -0.2454,
+              "actual": -1.3665,
+              "delta": -1.1211,
+              "unit": "normalized",
+              "z_score": -33.52
+            }
+          ]
+        },
+        "movement": {
+          "score": 45.9,
+          "deviations": [
+            {
+              "feature": "holistic_feature_368",
+              "time_step": 7,
+              "reference": 0.0011,
+              "actual": -0.8432,
+              "delta": -0.8443,
+              "unit": "normalized",
+              "z_score": -43.86
+            }
+          ]
+        },
+        "duration": {
+          "score": 0.0,
+          "deviations": [
+            {
+              "feature": "duration",
+              "reference": 4.8433,
+              "actual": 0.5333,
+              "delta": -4.31,
+              "unit": "seconds",
+              "z_score": -18.51
+            }
+          ]
+        }
+      },
+      "dtw_distance": 5.2372,
+      "score": 41.7
+    },
+    "without_movement_and_duration": {
+      "components": {
+        "handshape": {
+          "score": 60.2,
+          "deviations": [
+            {
+              "feature": "holistic_feature_202",
+              "time_step": 29,
+              "reference": 1.5689,
+              "actual": -0.4163,
+              "delta": -1.9852,
+              "unit": "normalized",
+              "z_score": -34.92
+            }
+          ]
+        },
+        "orientation": {
+          "score": 31.1,
+          "deviations": [
+            {
+              "feature": "dominant_forearm_x",
+              "time_step": 8,
+              "reference": -0.7408,
+              "actual": 0.3617,
+              "delta": 1.1025,
+              "unit": "normalized",
+              "z_score": 22.05
+            }
+          ]
+        },
+        "location": {
+          "score": 34.0,
+          "deviations": [
+            {
+              "feature": "holistic_feature_24",
+              "time_step": 29,
+              "reference": -0.2454,
+              "actual": -1.3665,
+              "delta": -1.1211,
+              "unit": "normalized",
+              "z_score": -33.52
+            }
+          ]
+        }
+      },
+      "dtw_distance": 5.2372,
+      "score": 46.5
+    }
+  },
+  "median_training_video_dimensions": {
+    "all_components": {
+      "components": {
+        "handshape": {
+          "score": 59.4,
+          "deviations": [
+            {
+              "feature": "holistic_feature_202",
+              "time_step": 29,
+              "reference": 1.5689,
+              "actual": -0.4163,
+              "delta": -1.9852,
+              "unit": "normalized",
+              "z_score": -34.92
+            }
+          ]
+        },
+        "orientation": {
+          "score": 25.4,
+          "deviations": [
+            {
+              "feature": "dominant_forearm_x",
+              "time_step": 8,
+              "reference": -0.7408,
+              "actual": 0.4366,
+              "delta": 1.1773,
+              "unit": "normalized",
+              "z_score": 23.55
+            }
+          ]
+        },
+        "location": {
+          "score": 34.0,
+          "deviations": [
+            {
+              "feature": "holistic_feature_24",
+              "time_step": 29,
+              "reference": -0.2454,
+              "actual": -1.3665,
+              "delta": -1.1211,
+              "unit": "normalized",
+              "z_score": -33.52
+            }
+          ]
+        },
+        "movement": {
+          "score": 45.9,
+          "deviations": [
+            {
+              "feature": "holistic_feature_368",
+              "time_step": 7,
+              "reference": 0.0011,
+              "actual": -0.8432,
+              "delta": -0.8443,
+              "unit": "normalized",
+              "z_score": -43.86
+            }
+          ]
+        },
+        "duration": {
+          "score": 0.0,
+          "deviations": [
+            {
+              "feature": "duration",
+              "reference": 4.8433,
+              "actual": 0.5333,
+              "delta": -4.31,
+              "unit": "seconds",
+              "z_score": -18.51
+            }
+          ]
+        }
+      },
+      "dtw_distance": 5.2739,
+      "score": 40.6
+    },
+    "without_movement_and_duration": {
+      "components": {
+        "handshape": {
+          "score": 59.4,
+          "deviations": [
+            {
+              "feature": "holistic_feature_202",
+              "time_step": 29,
+              "reference": 1.5689,
+              "actual": -0.4163,
+              "delta": -1.9852,
+              "unit": "normalized",
+              "z_score": -34.92
+            }
+          ]
+        },
+        "orientation": {
+          "score": 25.4,
+          "deviations": [
+            {
+              "feature": "dominant_forearm_x",
+              "time_step": 8,
+              "reference": -0.7408,
+              "actual": 0.4366,
+              "delta": 1.1773,
+              "unit": "normalized",
+              "z_score": 23.55
+            }
+          ]
+        },
+        "location": {
+          "score": 34.0,
+          "deviations": [
+            {
+              "feature": "holistic_feature_24",
+              "time_step": 29,
+              "reference": -0.2454,
+              "actual": -1.3665,
+              "delta": -1.1211,
+              "unit": "normalized",
+              "z_score": -33.52
+            }
+          ]
+        }
+      },
+      "dtw_distance": 5.2739,
+      "score": 44.9
+    }
+  }
+}

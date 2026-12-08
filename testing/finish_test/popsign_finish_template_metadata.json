@@ -1,0 +1,173 @@
+{
+  "method": "popsign_all_clips_v6_body_scaled_anchor_class",
+  "target_label": "FINISH",
+  "schema_version": 2,
+  "target_frames": 32,
+  "video_dimensions": [
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ]
+  ],
+  "video_paths": [
+    "dataset\\raw\\video\\finish\\4a.6001-finish-2022_12_16_00_14_19.087-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.7003-finish-2022_12_17_18_54_00.400-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.7003-finish-2022_12_18_19_16_12.553-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.7005-finish-2023_01_04_17_20_20.329-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.7007-finish-2023_01_05_10_53_58.117-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8006-finish-2023_01_01_11_36_30.624-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8008-finish-2023_01_02_12_12_33.777-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8012-finish-2023_01_05_14_26_21.505-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8019-finish-2023_01_12_14_52_16.370-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8020-finish-2023_01_18_19_47_41.703-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8022-finish-2023_01_18_16_02_56.527-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8027-finish-2023_01_12_17_28_49.536-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8030-finish-2023_01_23_17_25_23.946-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8030-finish-2023_01_26_10_56_16.531-0.mp4",
+    "dataset\\raw\\video\\finish\\4a.8054-finish-2023_02_10_07_44_28.319-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.7041-finish-2023_01_27_22_53_06.257-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.7042-finish-2023_01_26_12_40_14.138-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.7042-finish-2023_01_26_16_10_29.613-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.7042-finish-2023_01_27_09_43_29.982-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.7042-finish-2023_01_27_15_24_09.713-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8041-finish-2023_01_26_18_45_40.540-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8041-finish-2023_01_26_20_42_41.869-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8046-finish-2023_01_30_01_07_35.358-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8046-finish-2023_01_30_05_12_24.935-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8046-finish-2023_01_30_06_21_33.416-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8048-finish-2023_01_29_14_57_19.082-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8049-finish-2023_01_25_18_05_58.836-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8050-finish-2023_01_30_16_55_15.279-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8050-finish-2023_01_30_17_26_56.000-0.mp4",
+    "dataset\\raw\\video\\finish\\gtsignstudy4a.8050-finish-2023_01_30_17_41_47.978-0.mp4"
+  ],
+  "source_video_count": 30,
+  "template_video_count": 40,
+  "template_sample_count": 40,
+  "template_signer_count": 27,
+  "aggregation_method": "signer_balanced_wrist_phases_dtw_band_20_palm_canonical_curvature_bounded_curvature_range_body_scaled_anchor_class_d_clip_loo",
+  "image_mirrored": false,
+  "preprocess_options": {
+    "max_gap": 8,
+    "motion_threshold": 0.1,
+    "max_missing_ratio": 0.7
+  },
+  "hand_convention": "holistic_unswapped_v1",
+  "rebuilt_from": "stored_template_landmarks"
+}

@@ -1,0 +1,193 @@
+{
+  "fingerprint": {
+    "schema_version": 2,
+    "feature_version": "jz_handshape_orientation_trajectory_v2",
+    "target_label": "J",
+    "target_frames": 45,
+    "reference_videos": [
+      {
+        "path": "J\\1.avi",
+        "size_bytes": 3670016,
+        "modified_ns": 1602264322000000000
+      },
+      {
+        "path": "J\\112.avi",
+        "size_bytes": 3407872,
+        "modified_ns": 1602264356000000000
+      },
+      {
+        "path": "J\\113.avi",
+        "size_bytes": 4980736,
+        "modified_ns": 1602264356000000000
+      },
+      {
+        "path": "J\\124.avi",
+        "size_bytes": 4980736,
+        "modified_ns": 1602264372000000000
+      },
+      {
+        "path": "J\\135.avi",
+        "size_bytes": 4980736,
+        "modified_ns": 1602264380000000000
+      },
+      {
+        "path": "J\\179.avi",
+        "size_bytes": 1048576,
+        "modified_ns": 1602264414000000000
+      },
+      {
+        "path": "J\\2.avi",
+        "size_bytes": 4718592,
+        "modified_ns": 1602264426000000000
+      },
+      {
+        "path": "J\\213.avi",
+        "size_bytes": 3638396,
+        "modified_ns": 1602264434000000000
+      },
+      {
+        "path": "J\\214.avi",
+        "size_bytes": 3595164,
+        "modified_ns": 1602264434000000000
+      },
+      {
+        "path": "J\\215.avi",
+        "size_bytes": 3569792,
+        "modified_ns": 1602264434000000000
+      },
+      {
+        "path": "J\\216.avi",
+        "size_bytes": 3446882,
+        "modified_ns": 1602264434000000000
+      },
+      {
+        "path": "J\\221.avi",
+        "size_bytes": 3458288,
+        "modified_ns": 1602264438000000000
+      },
+      {
+        "path": "J\\223.avi",
+        "size_bytes": 3670016,
+        "modified_ns": 1602264438000000000
+      },
+      {
+        "path": "J\\226.avi",
+        "size_bytes": 3541840,
+        "modified_ns": 1602264440000000000
+      },
+      {
+        "path": "J\\228.avi",
+        "size_bytes": 3523974,
+        "modified_ns": 1602264442000000000
+      },
+      {
+        "path": "J\\234.avi",
+        "size_bytes": 3486862,
+        "modified_ns": 1602264446000000000
+      },
+      {
+        "path": "J\\236.avi",
+        "size_bytes": 3500830,
+        "modified_ns": 1602264446000000000
+      },
+      {
+        "path": "J\\238.avi",
+        "size_bytes": 3511412,
+        "modified_ns": 1602264448000000000
+      },
+      {
+        "path": "J\\239.avi",
+        "size_bytes": 3426286,
+        "modified_ns": 1602264448000000000
+      },
+      {
+        "path": "J\\24.avi",
+        "size_bytes": 5242880,
+        "modified_ns": 1602264448000000000
+      },
+      {
+        "path": "J\\240.avi",
+        "size_bytes": 3476790,
+        "modified_ns": 1602264448000000000
+      },
+      {
+        "path": "J\\241.avi",
+        "size_bytes": 3397898,
+        "modified_ns": 1602264448000000000
+      },
+      {
+        "path": "J\\262.avi",
+        "size_bytes": 3670016,
+        "modified_ns": 1602264458000000000
+      },
+      {
+        "path": "J\\264.avi",
+        "size_bytes": 1048576,
+        "modified_ns": 1602264458000000000
+      },
+      {
+        "path": "J\\266.avi",
+        "size_bytes": 786432,
+        "modified_ns": 1602264458000000000
+      },
+      {
+        "path": "J\\273.avi",
+        "size_bytes": 3407872,
+        "modified_ns": 1602264460000000000
+      },
+      {
+        "path": "J\\284.avi",
+        "size_bytes": 3670016,
+        "modified_ns": 1602264466000000000
+      },
+      {
+        "path": "J\\35.avi",
+        "size_bytes": 5242880,
+        "modified_ns": 1602264494000000000
+      },
+      {
+        "path": "J\\57.avi",
+        "size_bytes": 5242880,
+        "modified_ns": 1602264512000000000
+      },
+      {
+        "path": "J\\68.avi",
+        "size_bytes": 4718592,
+        "modified_ns": 1602264522000000000
+      }
+    ]
+  },
+  "usable_reference_videos": [
+    "J\\1.avi",
+    "J\\112.avi",
+    "J\\113.avi",
+    "J\\124.avi",
+    "J\\135.avi",
+    "J\\179.avi",
+    "J\\2.avi",
+    "J\\213.avi",
+    "J\\214.avi",
+    "J\\215.avi",
+    "J\\216.avi",
+    "J\\221.avi",
+    "J\\223.avi",
+    "J\\226.avi",
+    "J\\228.avi",
+    "J\\234.avi",
+    "J\\236.avi",
+    "J\\238.avi",
+    "J\\239.avi",
+    "J\\24.avi",
+    "J\\240.avi",
+    "J\\241.avi",
+    "J\\262.avi",
+    "J\\264.avi",
+    "J\\266.avi",
+    "J\\273.avi",
+    "J\\284.avi",
+    "J\\35.avi",
+    "J\\57.avi",
+    "J\\68.avi"
+  ],
+  "reference_errors": []
+}

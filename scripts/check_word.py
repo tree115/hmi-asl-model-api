@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from api.main import app
 from ai.gesturesign_features import landmarks as lm
 
-
+# mới 
 def main():
     replay = json.loads((Path(__file__).resolve().parents[1] / "integration" /
                          "gesturesign_hello_replay.json").read_text(encoding="utf-8"))

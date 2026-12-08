@@ -11,6 +11,7 @@ from .gesturesign_features import landmarks as lm
 from .gesturesign_features.features import FEATURE_VERSION, sequence_features
 from .gesturesign_features.resample import fit_length, resample
 
+# mới 
 
 ASSETS = Path(__file__).resolve().parents[1] / "models" / "gesturesign"
 

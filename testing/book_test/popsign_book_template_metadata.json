@@ -1,0 +1,173 @@
+{
+  "method": "popsign_all_clips_v6_body_scaled_anchor_class",
+  "target_label": "BOOK",
+  "schema_version": 2,
+  "target_frames": 32,
+  "video_dimensions": [
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1080.0,
+      1920.0
+    ],
+    [
+      1080.0,
+      1920.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1080.0,
+      1920.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ],
+    [
+      1944.0,
+      2592.0
+    ]
+  ],
+  "video_paths": [
+    "dataset\\popsign\\book\\4a.8006-book-2022_12_19_12_49_35.628-0.mp4",
+    "dataset\\popsign\\book\\4a.8008-book-2023_01_02_13_27_34.391-0.mp4",
+    "dataset\\popsign\\book\\4a.8012-book-2023_01_06_14_48_15.370-0.mp4",
+    "dataset\\popsign\\book\\4a.8019-book-2023_01_10_23_34_42.474-0.mp4",
+    "dataset\\popsign\\book\\4a.8019-book-2023_01_12_14_33_57.209-0.mp4",
+    "dataset\\popsign\\book\\4a.8019-book-2023_01_12_23_45_44.001-0.mp4",
+    "dataset\\popsign\\book\\4a.8021-book-2023_01_17_11_44_39.174-0.mp4",
+    "dataset\\popsign\\book\\4a.8022-book-2023_01_10_18_21_30.875-0.mp4",
+    "dataset\\popsign\\book\\4a.8022-book-2023_01_10_19_40_48.970-0.mp4",
+    "dataset\\popsign\\book\\4a.8022-book-2023_01_13_20_11_24.283-0.mp4",
+    "dataset\\popsign\\book\\4a.8022-book-2023_01_18_18_40_00.881-0.mp4",
+    "dataset\\popsign\\book\\4a.8027-book-2023_01_12_11_56_15.271-0.mp4",
+    "dataset\\popsign\\book\\4a.8030-book-2023_01_26_10_52_47.867-0.mp4",
+    "dataset\\popsign\\book\\4a.8054-book-2023_02_13_10_20_25.368-0.mp4",
+    "dataset\\popsign\\book\\4a.8902-book-2023_01_28_22_22_53.240-0.mp4",
+    "dataset\\popsign\\book\\4a.8902-book-2023_01_29_13_42_51.356-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.7041-book-2023_01_29_17_36_29.948-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.7041-book-2023_01_29_20_27_01.342-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.7042-book-2023_01_26_12_11_07.182-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.7042-book-2023_01_26_12_22_41.743-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8040-book-2023_01_25_23_18_44.011-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8040-book-2023_01_26_10_14_33.023-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8043-book-2023_01_30_18_30_27.816-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8044-book-2023_01_27_22_57_18.697-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8045-book-2023_01_27_08_59_56.217-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8046-book-2023_01_30_00_12_40.195-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8046-book-2023_01_30_00_49_02.592-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8046-book-2023_01_30_05_49_06.452-0.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8048-book-2023_01_28_18_08_58.458-1.mp4",
+    "dataset\\popsign\\book\\gtsignstudy4a.8049-book-2023_01_25_18_10_30.863-0.mp4"
+  ],
+  "source_video_count": 30,
+  "template_video_count": 39,
+  "template_sample_count": 39,
+  "template_signer_count": 25,
+  "aggregation_method": "signer_balanced_dtw_palm_canonical_v2",
+  "image_mirrored": false,
+  "preprocess_options": {
+    "max_gap": 8,
+    "motion_threshold": 0.1,
+    "max_missing_ratio": 0.7
+  },
+  "hand_convention": "holistic_unswapped_v1",
+  "rebuilt_from": "stored_template_landmarks"
+}
