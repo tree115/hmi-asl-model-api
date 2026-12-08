@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from functools import lru_cache
+import random
 
 import numpy as np
 
@@ -80,10 +81,10 @@ def recommend_practice(target, failed_attempts, threshold=3, *, archive_path=ARC
                     "return_cue": dict(difference) if difference else None}
     if target not in DIFFICULTY:
         return None
-    easier = [sign for sign, level in DIFFICULTY.items() if level < DIFFICULTY[target]]
+    easier = [sign for sign, level in DIFFICULTY.items() if level == 1 and level < DIFFICULTY[target]]
     if not easier:
         return None
-    warmup = max(easier, key=DIFFICULTY.get)
+    warmup = random.choice(easier)
     return {"target": target, "suggested_sign": warmup, "reason": "easier_warmup",
             "shared_feature": None, "return_cue": None}
 
