@@ -22,7 +22,7 @@ from errors.error_detection_dynamic import SCHEMA_VERSION_V2  # noqa: E402
 from errors.feature_sample import InsufficientHandDataError, make_feature_sample  # noqa: E402
 from features.landmark_extraction import extract_video_landmarks  # noqa: E402
 
-WORDS = ("hello", "thankyou", "finish", "book")
+WORDS = ("hello", "thankyou", "finish", "book", "bye", "happy", "talk", "please", "yes", "no", "sad", "airplane", "water", "hungry")
 PREPROCESS_OPTIONS = {"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7}
 TARGET_FRAMES = 32
 HAND_CONVENTION = "holistic_unswapped_v1"
@@ -77,9 +77,16 @@ def merge_word(word, gs, max_new=None):
     folder = ROOT / "testing" / f"{word}_test"
     meta_path = folder / f"popsign_{word}_landmarks.json"
     npz_path = folder / f"popsign_{word}_landmarks.npz"
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    with np.load(npz_path, allow_pickle=False) as archive:
-        arrays = {k: archive[k] for k in archive.files}
+    folder.mkdir(parents=True, exist_ok=True)
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    else:
+        meta = {"label": label, "hand_convention": HAND_CONVENTION, "clips": []}
+    if npz_path.is_file():
+        with np.load(npz_path, allow_pickle=False) as archive:
+            arrays = {k: archive[k] for k in archive.files}
+    else:
+        arrays = {}
 
     existing_names = {
         Path(c["video"].replace("\\", "/")).name

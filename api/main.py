@@ -35,8 +35,15 @@ from feedback.feedback_manager import evaluate_attempt
 from feedback.feedback_log import log_feedback
 from feedback.history_summary import summarize_history
 from feedback.word_feedback import (
+    GENERIC_WORD_HINTS,
+    SAFE_FALLBACK_HINT,
+    WORD_PAIR_HINTS,
+    WORD_WRONG_THRESHOLD,
     safe_word_diagnosis,
+    word_component_statuses,
     word_error_infos,
+    word_fallback_hint,
+    word_initial_levels,
     word_key,
     word_severity,
 )
@@ -396,7 +403,7 @@ class DynamicWordError:
         return path / f"{target}.npz" if path.is_dir() else path
 
     @staticmethod
-    @lru_cache(maxsize=16)
+    @lru_cache(maxsize=32)
     def _load_templates(path, modified_time_ns, scoring_modified_time_ns=None):
         return load_dynamic_templates(path)
 
@@ -667,6 +674,10 @@ def feature_templates():
 async def lifespan(app):  # khởi tạo Engine và cấu hình FastAPI liên quan đến FE
     app.state.engine = Engine()
     app.state.word_engine = GestureSign()
+    try:
+        reference_word_skeletons()
+    except Exception:
+        pass
     yield
 
 
@@ -1421,7 +1432,8 @@ def _load_word_skeletons(directory, signature):
             continue
         seq = means[0]
         indices = np.linspace(0, len(seq) - 1, min(12, len(seq)), dtype=int)
-        has_other = float(np.abs(seq[:, 42:84]).max()) > 1e-4
+        other_active = np.abs(seq[:, 42:84]).max(axis=1) > 1e-4
+        two_handed = int(other_active.sum()) >= len(seq) // 2
         frames = []
         for t in indices:
             dom = seq[t, 0:42].reshape(21, 2)
@@ -1431,7 +1443,7 @@ def _load_word_skeletons(directory, signature):
                     "dominant_hand": [[round(float(x), 4), round(float(y), 4)] for x, y in dom],
                     "other_hand": (
                         [[round(float(x), 4), round(float(y), 4)] for x, y in oth]
-                        if has_other
+                        if two_handed and bool(other_active[t])
                         else None
                     ),
                     "shoulders": {
@@ -1458,6 +1470,18 @@ def reference_word_skeletons():
         (p.name, p.stat().st_mtime_ns) for p in sorted(directory.glob("*.npz"))
     )
     return _load_word_skeletons(str(directory.resolve()), signature)
+
+
+@app.get("/api/v1/ai/words/reference/{target_label}")
+def word_reference(target_label: str):
+    key = word_key(target_label)
+    skel = reference_word_skeletons().get(key)
+    if skel is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "reference_not_found", "message": f"No reference skeleton for {key!r}."},
+        )
+    return {"target_label": key, "visual": skel}
 
 
 @app.get("/api/v1/ai/words/capabilities")
@@ -1505,6 +1529,7 @@ class WordFeedbackResponse(BaseModel):
     ]
     results: dict[str, Literal["correct", "wrong"]]
     suppressed_components: list[Literal["H", "L", "O", "M"]] = Field(default_factory=list)
+    component_statuses: dict[Literal["H", "L", "O", "M"], Literal["ok", "warn", "error"]] | None = None
     feedbacks: list[FeedbackItem]
     feedback_level: int | None = None
     errors: list[BackendAttemptError]
@@ -1582,15 +1607,93 @@ def word_feedback(payload: WordFeedbackRequest):
     }
 
     if status != "recognized":
+        uncertain_feedbacks = []
+        uncertain_source = "none"
+        if status == "uncertain" and target is not None:
+            n_frames = max(len(payload.frames), 1)
+            pose_ratio = sum(1 for f in payload.frames if f.pose is not None) / n_frames
+            hand_ratio = sum(
+                1 for f in payload.frames if (f.left_hand is not None or f.right_hand is not None)
+            ) / n_frames
+            if pose_ratio < 0.5 or hand_ratio < 0.4:
+                uncertain_feedbacks = [
+                    FeedbackItem(
+                        component="L",
+                        message="AI chưa nhìn rõ đủ người và tay.",
+                        hint="Lùi ra một chút để camera thấy rõ cả mặt, vai và bàn tay rồi thử lại nhé.",
+                        level=1,
+                        error_type="location",
+                        hint_source="generic",
+                    )
+                ]
+                uncertain_source = "safe_fallback"
+            else:
+                detection = None
+                try:
+                    detection = DynamicWordError.error_detection(
+                        word_frame_points(payload.frames),
+                        canonical,
+                        fps=payload.fps,
+                        image_width=payload.image_width,
+                        image_height=payload.image_height,
+                    )
+                except HTTPException:
+                    detection = None
+                if detection is not None:
+                    diag = safe_word_diagnosis(detection, canonical)
+                    infos = word_error_infos(detection, canonical)
+                    if diag["specific"]:
+                        primary = next((c for c, ok in diag["results"].items() if not ok), "M")
+                        hint = (
+                            (infos.get(primary) or {}).get("word_hint")
+                            or GENERIC_WORD_HINTS.get(primary)
+                            or SAFE_FALLBACK_HINT
+                        )
+                        uncertain_feedbacks = [
+                            FeedbackItem(
+                                component=primary,
+                                message="AI chưa nhận ra rõ từ này, nhưng thấy một điểm bạn có thể chỉnh ngay:",
+                                hint=hint,
+                                level=1,
+                                error_type=COMPONENT_TO_GROUP[primary],
+                                hint_source="deviation",
+                            )
+                        ]
+                        uncertain_source = "dynamic_templates"
+                    else:
+                        uncertain_feedbacks = [
+                            FeedbackItem(
+                                component="M",
+                                message="AI chưa nhìn rõ chuyển động của từ này.",
+                                hint="Làm động tác rõ ràng, chậm rãi hơn một chút và giữ đủ mặt, vai, tay trong khung nhé.",
+                                level=1,
+                                error_type="movement",
+                                hint_source="generic",
+                            )
+                        ]
+                        uncertain_source = "safe_fallback"
+                else:
+                    uncertain_feedbacks = [
+                        FeedbackItem(
+                            component="M",
+                            message="AI chưa nhìn rõ chuyển động của từ này.",
+                            hint="Làm động tác rõ ràng, chậm rãi hơn một chút và giữ đủ mặt, vai, tay trong khung nhé.",
+                            level=1,
+                            error_type="movement",
+                            hint_source="generic",
+                        )
+                    ]
+                    uncertain_source = "safe_fallback"
+
         out_resp = WordFeedbackResponse(
             **base,
             status="not_evaluated",
             reason=status,
             is_correct=None,
-            diagnosis_source="none",
+            diagnosis_source=uncertain_source,
             results={},
-            feedbacks=[],
-            feedback_level=None,
+            feedbacks=uncertain_feedbacks,
+            feedback_level=uncertain_feedbacks[0].level if uncertain_feedbacks else None,
             errors=[],
             needs_review=[],
             history=history,
@@ -1644,10 +1747,17 @@ def word_feedback(payload: WordFeedbackRequest):
 
     diag = safe_word_diagnosis(detection, canonical)
     infos = word_error_infos(detection, canonical)
+    used_pair_hint = False
     if not diag["specific"]:
+        pair_hint = WORD_PAIR_HINTS.get((canonical, word_key(pred_label))) if pred_label else None
         for comp in infos:
-            infos[comp]["word_hint"] = diag["safe_hint"]
-            infos[comp]["word_hint_source"] = diag["safe_hint_source"]
+            if pair_hint:
+                infos[comp]["word_hint"] = pair_hint
+                infos[comp]["word_hint_source"] = "pair_library"
+                used_pair_hint = True
+            else:
+                infos[comp]["word_hint"] = word_fallback_hint(comp, canonical, pred_label)
+                infos[comp]["word_hint_source"] = diag["safe_hint_source"]
         source = "classifier_only" if detection is None else diag["diagnosis_source"]
     else:
         source = diag["diagnosis_source"]
@@ -1662,24 +1772,30 @@ def word_feedback(payload: WordFeedbackRequest):
         }
     )
 
+    initial_levels = word_initial_levels(detection, diag)
     out = evaluate_attempt(
         history,
         canonical,
         detection,
         mode=payload.mode,
         version="V2",
+        initial_levels=initial_levels,
         max_feedbacks=payload.max_feedbacks,
         component_results=diag["results"],
         error_infos=infos,
+        wrong_threshold=WORD_WRONG_THRESHOLD,
     )
     attach_level2_3(
         out["feedbacks"],
         canonical,
         word_skeletons=reference_word_skeletons(),
     )
-    if looks_like and out["feedbacks"]:
+    if out["feedbacks"]:
         first = out["feedbacks"][0]
-        first["hint"] = f"{looks_like['message']} {first['hint']}"
+        if first.get("component") == "H" and infos["H"].get("word_highlight_landmarks"):
+            first["highlight_landmarks"] = infos["H"]["word_highlight_landmarks"]
+        if looks_like and not used_pair_hint:
+            first["hint"] = f"{looks_like['message']} {first['hint']}"
 
     feedbacks = [
         FeedbackItem(**fb, error_type=COMPONENT_TO_GROUP[fb["component"]])
@@ -1709,6 +1825,9 @@ def word_feedback(payload: WordFeedbackRequest):
         diagnosis_source=source,
         results=out["results"],
         suppressed_components=diag["suppressed"],
+        component_statuses=word_component_statuses(
+            detection, feedbacks[0].component if feedbacks else None
+        ),
         feedbacks=feedbacks,
         feedback_level=feedbacks[0].level if feedbacks else None,
         errors=errors,

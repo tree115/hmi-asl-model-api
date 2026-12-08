@@ -89,7 +89,8 @@ class WordHintTests(unittest.TestCase):
     def test_confirmed_error_gives_specific_kid_friendly_hint(self):
         infos = word_error_infos(WRONG_LOCATION, "HELLO")
         fb = generate_feedback("L", 1, infos["L"], target="HELLO", version="V2")
-        self.assertEqual(fb["hint"], "Đưa tay lên cao hơn một chút nhé.")
+        self.assertIn("thấp hơn", fb["hint"])
+        self.assertIn("cạnh trán", fb["hint"])
         self.assertEqual(fb["hint_source"], "deviation")
         # Không lộ số đo / thuật ngữ cho trẻ.
         self.assertNotRegex(fb["hint"], r"\d|trục|bước")
@@ -102,9 +103,14 @@ class WordHintTests(unittest.TestCase):
 
     def test_word_key_and_steps(self):
         self.assertEqual(word_key("thank you"), "THANKYOU")
-        steps = word_steps("thank you", "Đưa tay lên cao hơn một chút nhé.")
-        self.assertEqual(steps[-1], "Đưa tay lên cao hơn một chút nhé.")
-        self.assertGreater(len(steps), 1)
+        hint = "Đưa tay lên cao hơn một chút nhé."
+        steps = word_steps("thank you", hint)
+        self.assertEqual(len(steps), 3)
+        self.assertNotIn(hint, steps)
+        self.assertEqual(word_steps("UNKNOWN_WORD", hint), [hint])
+        from feedback.word_feedback import word_fallback_hint
+        finish_hint = word_fallback_hint("M", "FINISH")
+        self.assertEqual(finish_hint.count("dứt khoát"), 1)
 
 
 class SafeWordDiagnosisTests(unittest.TestCase):
@@ -150,6 +156,94 @@ class SafeWordDiagnosisTests(unittest.TestCase):
         self.assertIsNone(fbs[0]["steps"])
         self.assertEqual(fbs[1]["visual"], word_seq)
         self.assertTrue(any("trán" in s for s in fbs[1]["steps"]))
+
+    def test_per_component_adaptive_escalation_and_major_jump(self):
+        from feedback.word_feedback import (
+            WORD_WRONG_THRESHOLD,
+            safe_word_diagnosis,
+            word_initial_levels,
+        )
+
+        # 1. Minor/moderate error repeating on M escalates with threshold=2: [1, 2, 2, 3]
+        history = {}
+        levels_m = []
+        for _ in range(4):
+            out = evaluate_attempt(
+                history, "HELLO", CORRECT, mode="adaptive", version="V2",
+                max_feedbacks=1, component_results={"M": False},
+                error_infos=word_error_infos(CORRECT, "HELLO"),
+                wrong_threshold=WORD_WRONG_THRESHOLD,
+            )
+            history = out["history"]
+            levels_m.append(out["feedbacks"][0]["level"])
+        self.assertEqual(levels_m, [1, 2, 2, 3])
+
+        # 2. Switching to a new minor error on L while M is fixed drops back to L's Level 1
+        out_l = evaluate_attempt(
+            history, "HELLO", CORRECT, mode="adaptive", version="V2",
+            max_feedbacks=1, component_results={"M": True, "L": False},
+            error_infos=word_error_infos(CORRECT, "HELLO"),
+            wrong_threshold=WORD_WRONG_THRESHOLD,
+        )
+        self.assertEqual(out_l["feedbacks"][0]["component"], "L")
+        self.assertEqual(out_l["feedbacks"][0]["level"], 1)
+
+        # 3. Major error on H jumps immediately to Level 2 on attempt 1, then Level 3 on attempt 2
+        det_major = _det(
+            feedback_status="correction_available",
+            errors=[{
+                "measurement_type": "handshape", "dimension": "handshape",
+                "direction": "increased", "severity": "major", "status": "possible_error",
+                "evidence_features": ["dominant_index_curvature"],
+            }],
+            handshape=(30, "possible_error", 4.0),
+            location=(90, "ok", None),
+            orientation=(95, "ok", None),
+            movement=(90, "ok", None),
+        )
+        diag_major = safe_word_diagnosis(det_major, "HELLO")
+        init = word_initial_levels(det_major, diag_major)
+        self.assertEqual(init, {"H": 2})
+
+        h_major = {}
+        major_levels = []
+        for _ in range(2):
+            out_h = evaluate_attempt(
+                h_major, "HELLO", det_major, mode="adaptive", version="V2",
+                initial_levels=init, max_feedbacks=1,
+                component_results=diag_major["results"],
+                error_infos=word_error_infos(det_major, "HELLO"),
+                wrong_threshold=WORD_WRONG_THRESHOLD,
+            )
+            h_major = out_h["history"]
+            major_levels.append(out_h["feedbacks"][0]["level"])
+        self.assertEqual(major_levels, [2, 3])
+
+    def test_component_statuses_and_pair_fallback_hints(self):
+        from feedback.word_feedback import word_component_statuses, word_fallback_hint
+
+        statuses = word_component_statuses(WRONG_LOCATION, primary_component="L")
+        self.assertEqual(statuses["L"], "error")
+        self.assertEqual(statuses["M"], "warn")
+        self.assertEqual(statuses["O"], "ok")
+
+        pair_hint = word_fallback_hint("L", "THANK YOU", predicted_label="hello")
+        self.assertIn("cằm", pair_hint)
+        self.assertNotRegex(pair_hint, r"\d|trục|bước")
+
+    def test_all_ten_frontend_words_have_tips_anchors_and_templates(self):
+        from pathlib import Path
+        from feedback.word_feedback import WORD_ANCHORS, WORD_TIPS
+
+        tpl_dir = Path(__file__).resolve().parents[2] / "models" / "word_templates"
+        for key in (
+            "HELLO", "THANKYOU", "FINISH", "BOOK", "BYE", "HAPPY", "TALK", "PLEASE", "YES", "NO",
+            "SAD", "AIRPLANE", "WATER", "HUNGRY",
+        ):
+            self.assertEqual(len(WORD_TIPS[key]), 3, f"{key} should have 3 WORD_TIPS")
+            self.assertEqual(set(WORD_ANCHORS[key].keys()), {"H", "L", "O", "M"}, f"{key} missing anchors")
+            self.assertTrue((tpl_dir / f"{key}.npz").is_file(), f"Missing {key}.npz")
+            self.assertTrue((tpl_dir / f"{key}.scoring.json").is_file(), f"Missing {key}.scoring.json")
 
 
 if __name__ == "__main__":

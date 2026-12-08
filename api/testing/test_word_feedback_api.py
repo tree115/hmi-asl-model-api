@@ -76,7 +76,7 @@ class WordFeedbackApiTests(unittest.TestCase):
         self.assertFalse(body["is_correct"])
         self.assertEqual(len(body["feedbacks"]), 1)
         fb = body["feedbacks"][0]
-        self.assertEqual(fb["level"], 1)
+        self.assertIn(fb["level"], (1, 2))
         self.assertIn("thank you", fb["hint"])
         self.assertEqual(len(body["errors"]), 1)
         self.assertIn(body["diagnosis_source"], ("dynamic_templates", "safe_fallback"))
@@ -91,7 +91,7 @@ class WordFeedbackApiTests(unittest.TestCase):
             bodies.append(body)
             history = body["history"]
         levels = [b["feedback_level"] for b in bodies]
-        self.assertEqual(levels[0], 1)
+        self.assertIn(levels[0], (1, 2))
         self.assertIn(2, levels)
         self.assertEqual(levels[-1], 3)
 
@@ -140,6 +140,74 @@ class WordFeedbackApiTests(unittest.TestCase):
         self.assertEqual(body["status"], "has_errors")
         self.assertEqual(body["diagnosis_source"], "classifier_only")
         self.assertEqual(len(body["feedbacks"]), 1)
+
+    def test_word_reference_endpoint_returns_12_frames_for_calibrated_word(self):
+        r = self.client.get("/api/v1/ai/words/reference/hello")
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["target_label"], "HELLO")
+        self.assertEqual(body["visual"]["type"], "reference_word_sequence")
+        self.assertEqual(len(body["visual"]["frames"]), 12)
+
+        r404 = self.client.get("/api/v1/ai/words/reference/nonexistent_word")
+        self.assertEqual(r404.status_code, 404)
+
+    def test_uncertain_word_gives_gentle_hint_without_mutating_history(self):
+        initial = self.client.post("/api/v1/ai/words/feedback", json=_word_payload("hello")).json()["history"]
+        orig_predict = m.app.state.word_engine.predict
+        m.app.state.word_engine.predict = lambda frames, fps: ("uncertain", len(frames), [])
+        try:
+            r = self.client.post("/api/v1/ai/words/feedback", json=_word_payload("hello", history=initial))
+        finally:
+            m.app.state.word_engine.predict = orig_predict
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["status"], "not_evaluated")
+        self.assertEqual(body["reason"], "uncertain")
+        self.assertIsNone(body["is_correct"])
+        self.assertEqual(body["history"], initial)
+        self.assertEqual(len(body["feedbacks"]), 1)
+        self.assertTrue(body["feedbacks"][0]["hint"])
+
+    def test_per_component_adaptive_levels_on_rotation_and_repeat(self):
+        orig_diag = m.safe_word_diagnosis
+        seq = iter(("O", "M", "L", "H", "M", "M"))
+        m.safe_word_diagnosis = lambda det, target: {
+            "results": {c: c != comp for c in ("H", "L", "O", "M")},
+            "suppressed": [],
+            "specific": False,
+            "diagnosis_source": "safe_fallback",
+            "safe_hint": "Xem lại video mẫu rồi thử lần nữa nhé.",
+            "safe_hint_source": "sign_library",
+        } if (comp := next(seq)) else {}
+        try:
+            history = {}
+            levels = []
+            for _ in range(6):
+                r = self.client.post(
+                    "/api/v1/ai/words/feedback",
+                    json=_word_payload("hello", mode="adaptive", history=history),
+                )
+                self.assertEqual(r.status_code, 200, r.text)
+                body = r.json()
+                history = body["history"]
+                levels.append(body["feedback_level"])
+        finally:
+            m.safe_word_diagnosis = orig_diag
+
+        # Rotating across O -> M -> L -> H keeps each new error at L1; repeating M twice escalates M to L2
+        self.assertEqual(levels, [1, 1, 1, 1, 1, 2])
+
+    def test_wrong_word_returns_4_component_statuses_without_numbers_in_hint(self):
+        r = self.client.post("/api/v1/ai/words/feedback", json=_word_payload("hello"))
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        statuses = body.get("component_statuses")
+        self.assertIsInstance(statuses, dict)
+        self.assertEqual(set(statuses.keys()), {"H", "L", "O", "M"})
+        for val in statuses.values():
+            self.assertIn(val, ("ok", "warn", "error"))
+        self.assertRegex(body["feedbacks"][0]["hint"], r"^[^\d]+$")
 
 
 if __name__ == "__main__":

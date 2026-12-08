@@ -39,7 +39,7 @@ from errors.feature_sample import (  # noqa: E402
 )
 from testing.popsign_scoring import load_scoring_calibration  # noqa: E402
 
-WORDS = ("hello", "thankyou", "finish", "book")
+WORDS = ("hello", "thankyou", "finish", "book", "bye", "happy", "talk", "please", "yes", "no", "sad", "airplane", "water", "hungry")
 TARGET_FRAMES = 32
 TEMPLATE_METHOD = "popsign_all_clips_v6_body_scaled_anchor_class"
 PREPROCESS_OPTIONS = {"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7}

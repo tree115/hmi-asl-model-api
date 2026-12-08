@@ -82,7 +82,11 @@ def update_component_history(state: dict, is_correct: bool) -> dict:
     return state
 
 
-def select_feedback_level(state: dict, initial_level: int = LEVEL_MIN) -> int:
+def select_feedback_level(
+    state: dict,
+    initial_level: int = LEVEL_MIN,
+    wrong_threshold: int = WRONG_THRESHOLD,
+) -> int:
     """
     Quyết định cấp feedback dựa trên lịch sử.
 
@@ -100,7 +104,7 @@ def select_feedback_level(state: dict, initial_level: int = LEVEL_MIN) -> int:
             state["level"] = initial_level
         return state["level"]
 
-    if state["wrong_streak"] >= WRONG_THRESHOLD:
+    if state["wrong_streak"] >= wrong_threshold:
         state["level"] = min(state["level"] + 1, LEVEL_MAX)
         state["wrong_streak"] = 0
         state["correct_streak"] = 0
@@ -117,6 +121,7 @@ def update_error_history(
     previous_history: dict,
     component_results: dict,
     initial_levels: dict | None = None,
+    wrong_threshold: int = WRONG_THRESHOLD,
 ) -> dict:
     """
     Điều phối cập nhật lịch sử H, L, O, M.
@@ -151,7 +156,9 @@ def update_error_history(
 
         # Bước 2: chọn cấp feedback
         level = select_feedback_level(
-            state, initial_level=initial_levels.get(component, LEVEL_MIN)
+            state,
+            initial_level=initial_levels.get(component, LEVEL_MIN),
+            wrong_threshold=wrong_threshold,
         )
 
         results[component] = "correct" if is_correct else "wrong"

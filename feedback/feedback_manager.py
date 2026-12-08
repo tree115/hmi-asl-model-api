@@ -17,7 +17,7 @@ Hai cách dùng:
   tiện cho demo/test.
 """
 
-from feedback.feedback_adaptation import update_error_history
+from feedback.feedback_adaptation import WRONG_THRESHOLD, update_error_history
 from feedback.history_summary import record_attempt, summarize_history
 from feedback.feedback_generation import (
     component_results_from_detection,
@@ -39,6 +39,7 @@ def evaluate_attempt(
     generator=generate_feedback,
     component_results=None,
     error_infos=None,
+    wrong_threshold=None,
 ):
     """Xử lý một lượt thử. Không sửa history truyền vào.
 
@@ -66,7 +67,13 @@ def evaluate_attempt(
             "history_summary": summarize_history(history),
         }
 
-    out = update_error_history(history, component_results, initial_levels)
+    threshold = WRONG_THRESHOLD if wrong_threshold is None else wrong_threshold
+    out = update_error_history(
+        history,
+        component_results,
+        initial_levels,
+        wrong_threshold=threshold,
+    )
 
     if error_infos is None:
         error_infos = error_infos_from_detection(detection)
