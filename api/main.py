@@ -362,6 +362,7 @@ class Error:
         fps,
         image_width,
         image_height,
+        prediction=None,
     ):
         target = target.strip().upper()
         try:
@@ -390,9 +391,9 @@ class Error:
             for start in (lm.LEFT_HAND_START, lm.RIGHT_HAND_START)
         )
         if not has_hand:
-            return _empty_detection(
+            return {"error_detection": _empty_detection(
                 GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)), SCHEMA_VERSION_V2, 3
-            )
+            )}
 
         try:
             # V2 computes one sequence anchor and hand-local features internally.
@@ -407,10 +408,10 @@ class Error:
                 preprocess_options={"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7},
             )
         except InsufficientHandDataError:
-            return _empty_detection(
+            return {"error_detection": _empty_detection(
                 GROUPS_WITH_DURATION_V2, np.empty((0, FEATURE_COUNT_V2)),
                 SCHEMA_VERSION_V2, 3, reason="insufficient_hand_tracking",
-            )
+            )}
         except ValueError as exc:
             raise HTTPException(
                 status_code=422,
@@ -452,7 +453,9 @@ class Error:
             )
 
         try:
-            return detect_errors(sample, target, templates)
+            from errors.confusion import detect_with_confusion
+
+            return detect_with_confusion(sample, target, templates, prediction)
         except KeyError as exc:
             raise HTTPException(
                 status_code=422,
@@ -659,14 +662,15 @@ def word_frame_points(frames):
 
 @app.post("/api/v1/ai/words/errors")
 def word_errors(payload: WordErrorRequest):
-    target = payload.target_label.strip().upper()
-    detection = Error.error_detection(
+    prediction = word_prediction(payload)
+    target = label_key(payload.target_label).upper()
+    feedback = Error.error_detection(
         word_frame_points(payload.frames), target, fps=payload.fps,
         image_width=payload.image_width, image_height=payload.image_height,
+        prediction=prediction,
     )
     return jsonable_encoder(
-        {"client_attempt_id": payload.client_attempt_id, "target_label": target,
-         "error_detection": detection},
+        feedback,
         custom_encoder={np.ndarray: lambda a: a.tolist(), np.generic: lambda v: v.item()},
     )
 

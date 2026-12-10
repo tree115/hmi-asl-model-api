@@ -67,7 +67,7 @@ def build_pretend():
     videos = sorted((DATASET / "raw/video/pretend").glob("*.mp4"))
     if not videos:
         raise FileNotFoundError("No PRETEND videos found in dataset/raw/video/pretend")
-    return build_label("pretend", videos)
+    return build_label("PRETEND", videos)
 
 
 def main():
