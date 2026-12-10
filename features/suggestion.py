@@ -12,9 +12,30 @@ from features.feature_extraction import V2_CURVATURE_COLUMNS
 
 
 ARCHIVE = Path(__file__).resolve().parents[1] / "dataset" / "template_metadata.npz"
-PAIRS = [("HELLO", "PRETEND")]
+PRACTICE_GROUPS = {
+    "flat_hand": ("THANKYOU", "PLEASE", "HAPPY"),
+    "chest_location": ("PLEASE", "HAPPY", "HUNGRY"),
+    "near_mouth_or_chin": ("THANKYOU", "WATER"),
+}
+SUGGESTIONS = {
+    "PLEASE": (("HAPPY", "tay phẳng trên ngực"), ("HUNGRY", "cùng vùng ngực")),
+    "HAPPY": (("PLEASE", "tay phẳng trên ngực"), ("HUNGRY", "cùng vùng ngực")),
+    "HUNGRY": (("HAPPY", "cùng vùng ngực"), ("PLEASE", "cùng vùng ngực")),
+    "THANKYOU": (("WATER", "chạm vùng cằm"), ("HELLO", "tay phẳng đưa ra từ mặt")),
+    "WATER": (("THANKYOU", "chạm vùng cằm"), ("HELLO", "tay gần mặt")),
+    "HELLO": (("BYE", "bàn tay mở, vẫy"), ("THANKYOU", "tay phẳng đưa ra từ mặt")),
+    "BYE": (("HELLO", "bàn tay mở, vẫy"), ("FINISH", "bàn tay mở")),
+    "FINISH": (("BYE", "bàn tay mở"), ("SAD", "hai tay mở")),
+    "SAD": (("FINISH", "hai tay mở"), ("HAPPY", "cùng vùng mặt/ngực")),
+    "AIRPLANE": (("BYE", "tay đưa ra xa"), ("THANKYOU", "tay đưa ra ngoài")),
+}
+ALIASES = {"PLANE": "AIRPLANE", "DONE": "FINISH", "THANK YOU": "THANKYOU"}
 # Editable lesson levels (1 = easy, 3 = hard). These are provisional.
-DIFFICULTY = {"HELLO": 1, "THANKYOU": 1, "BOOK": 2, "FINISH": 3, "PRETEND": 2}
+DIFFICULTY = {
+    "HELLO": 1, "THANKYOU": 1, "BYE": 1, "PLEASE": 1,
+    "HAPPY": 2, "HUNGRY": 2, "WATER": 2, "SAD": 2,
+    "AIRPLANE": 3, "FINISH": 3,
+}
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 PREPROCESS_OPTIONS = {"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7}
 
@@ -68,24 +89,31 @@ def recommend_practice(target, failed_attempts, threshold=3, *, archive_path=ARC
     means the templates did not support that explanation at these thresholds.
     """
     target = target.strip().upper()
+    target = ALIASES.get(target, target)
     if failed_attempts <= threshold:
         return None
-    for a, b in PAIRS:
-        if target in (a, b):
-            partner = b if target == a else a
-            path = Path(archive_path)
+    candidates = SUGGESTIONS.get(target)
+    if candidates:
+        partner = candidates[0][0]
+        shared = difference = None
+        path = Path(archive_path)
+        if path.is_file():
             shared, difference = _pair_hints(target, partner, path, path.stat().st_mtime_ns)
-            return {"target": target, "suggested_sign": partner,
-                    "reason": "similar_sign",
-                    "shared_feature": dict(shared) if shared else None,
-                    "return_cue": dict(difference) if difference else None}
+        return {"target": target, "reason": "similar_sign",
+                "suggested_signs": [sign for sign, _ in candidates],
+                "suggestions": [{"sign": sign, "similarity": similarity}
+                                for sign, similarity in candidates],
+                "practice_features": [feature for feature, members in PRACTICE_GROUPS.items()
+                                      if target in members and partner in members],
+                "shared_feature": dict(shared) if shared else None,
+                "return_cue": dict(difference) if difference else None}
     if target not in DIFFICULTY:
         return None
     easier = [sign for sign, level in DIFFICULTY.items() if level == 1 and level < DIFFICULTY[target]]
     if not easier:
         return None
     warmup = random.choice(easier)
-    return {"target": target, "suggested_sign": warmup, "reason": "easier_warmup",
+    return {"target": target, "suggested_signs": [warmup], "reason": "easier_warmup",
             "shared_feature": None, "return_cue": None}
 
 

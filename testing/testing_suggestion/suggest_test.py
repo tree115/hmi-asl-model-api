@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from features.hello_pretend import ARCHIVE, DIFFICULTY, recommend_practice
+from features.suggestion import ALIASES, ARCHIVE, DIFFICULTY, recommend_practice
 from errors.feature_sample import make_feature_sample
 from features.landmark_extraction import extract_video_landmarks
 from features.feature_extraction import V2_CURVATURE_COLUMNS
@@ -55,13 +55,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Schema v2 template archive")
     parser.add_argument("--failed-attempts", type=int, default=4)
-    parser.add_argument("--target", type=str.upper, choices=DIFFICULTY, default="HELLO")
+    parser.add_argument(
+        "--target", type=str.upper, choices=(*DIFFICULTY, *ALIASES), default="PLANE"
+    )
     args = parser.parse_args()
     archive = args.archive if args.archive is not None else ARCHIVE
-    if not archive.is_file():
+    if args.archive is not None and not archive.is_file():
         parser.error(f"Không tìm thấy file template {archive}")
 
-    suggestion = recommend_practice(args.target, args.failed_attempts, archive_path=archive)
+    suggestion = recommend_practice(
+        args.target, args.failed_attempts, archive_path=archive
+    )
     print(json.dumps(suggestion, ensure_ascii=False, indent=2))
 
 
