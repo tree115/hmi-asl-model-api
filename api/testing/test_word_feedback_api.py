@@ -227,6 +227,17 @@ class WordFeedbackApiTests(unittest.TestCase):
         self.assertIsNone(body["similar_sign"])
         self.assertNotIn("Hình như bạn đang làm từ", body["feedbacks"][0]["hint"])
 
+        # If the templates cannot measure the clip, keep the classifier-only rule.
+        m.DynamicWordError.confirm_confusion = staticmethod(lambda *a, **k: None)
+        try:
+            body = self.client.post(
+                "/api/v1/ai/words/feedback", json=_word_payload("hello")
+            ).json()
+        finally:
+            m.DynamicWordError.confirm_confusion = original
+        self.assertIsNone(body["similar_sign"]["template_confirmed"])
+        self.assertIn("thank you", body["feedbacks"][0]["hint"])
+
     def test_practice_suggestion_after_repeated_failures(self):
         history = {}
         suggestions = []

@@ -1654,7 +1654,8 @@ def _word_looks_like(payload, canonical, display_target, pred_label, pred_score)
 
     The classifier must be confident. When both words have a calibrated template,
     the clip must also fit X's template clearly better than the target's
-    (Tuyền's confusion check); if that check disagrees or cannot run, say nothing.
+    (Tuyền's confusion check). If that check
+    disagrees, say nothing; if it cannot measure the clip, trust the classifier.
     """
     if not pred_label or pred_score is None or pred_score < 0.6:
         return None
@@ -1668,7 +1669,8 @@ def _word_looks_like(payload, canonical, display_target, pred_label, pred_score)
             image_width=payload.image_width,
             image_height=payload.image_height,
         )
-        if not confirmed:
+        # None = the templates could not judge this clip: keep the classifier rule.
+        if confirmed is False:
             return None
     return {
         "label": pred_label,
