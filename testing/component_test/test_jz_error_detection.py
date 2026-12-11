@@ -167,7 +167,13 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             templates = build_jz_templates([{"features": features, "label": label}])
             self.assertEqual(detect_jz_errors(features, label, templates)["learner_feedback"], [])
             features["planar"]["sequence"] = features["planar"]["sequence"].copy()
-            features["planar"]["sequence"][0, 4:9] += 1
+            blip = {**features, "planar": {**features["planar"]}}
+            blip["planar"]["sequence"] = features["planar"]["sequence"].copy()
+            blip["planar"]["sequence"][0, 4:9] += 1
+            self.assertEqual(detect_jz_errors(blip, label, templates)["learner_feedback"], [])
+            # Finger cues need the deviation on all three opening anchors, so a
+            # one-frame blip is ignored; bend the fingers over the opening part.
+            features["planar"]["sequence"][:10, 4:9] += 1
             messages = detect_jz_errors(features, label, templates)["learner_feedback"]
             self.assertEqual(len(messages), 2)
             self.assertTrue(all(item["message"].startswith("Ngón") for item in messages))
@@ -347,18 +353,22 @@ class JZFeatureAndErrorDetectionTests(unittest.TestCase):
             root = Path(temp_dir)
             entries = []
             for label in ("J", "Z"):
-                points, times, width, height = _hand_clip(label)
-                payload = {
-                    "target_label": label,
-                    "image_width": width,
-                    "image_height": height,
-                    "handedness": "Right",
-                    "frames": [
-                        {"timestamp_ms": time, "landmarks": frame.tolist()}
-                        for frame, time in zip(points, times)
-                    ],
-                }
-                for signer in ("a", "b"):
+                # Each signer needs a distinct clip: identical files are rejected
+                # as duplicate content by build_template_archive.
+                for shift, signer in enumerate(("a", "b")):
+                    points, times, width, height = _hand_clip(
+                        label, translation=(5.0 * shift, 0.0)
+                    )
+                    payload = {
+                        "target_label": label,
+                        "image_width": width,
+                        "image_height": height,
+                        "handedness": "Right",
+                        "frames": [
+                            {"timestamp_ms": time, "landmarks": frame.tolist()}
+                            for frame, time in zip(points, times)
+                        ],
+                    }
                     filename = f"{label}_{signer}.json"
                     (root / filename).write_text(json.dumps(payload), encoding="utf-8")
                     entries.append(
