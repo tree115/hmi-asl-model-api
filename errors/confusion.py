@@ -1,18 +1,28 @@
-"""Confirm a recognized word mismatch against both templates for the same clip."""
+"""Confirm a recognized word mismatch against both word templates for the same clip.
+
+The classifier may say "this looks like WATER" while the learner practises
+THANKYOU. Before telling a child they made another word, check that the clip
+fits the other word's template clearly better than the target's template, on
+the same components (handshape, location, trajectory).
+
+Idea and operating points: Tuyền (errors/confusion.py on Tuyen-dynamic).
+Adapted to one template file per word (models/word_templates/<WORD>.npz).
+"""
 
 from math import isfinite
 
 from errors.error_detection_dynamic import detect_errors
 
 
-# Provisional operating points for the template RMSE, pending clip calibration.
 GROUPS = ("handshape", "location", "trajectory")
+# Provisional operating points for the template RMSE (see eval in GHI_CHU_TIEP_TUC.md).
 MAX_CANDIDATE_RMSE = 1.5
 MIN_MARGIN = 0.5
 MIN_COVERAGE = 0.75
 
 
-def _fit(detection):
+def template_fit(detection):
+    """Per-group template RMSE, or None when a group is missing or poorly tracked."""
     residuals = []
     for group in GROUPS:
         metrics = detection["components"].get(group, {}).get("scoring_metrics", {})
@@ -25,27 +35,23 @@ def _fit(detection):
     return residuals
 
 
-def _label_key(label):
-    return "".join(c for c in label.casefold() if c.isalnum())
+def _has_label(templates, label):
+    return label in [str(item) for item in templates["labels"]]
 
 
-def detect_with_confusion(sample, target, templates, prediction=None):
-    labels = {_label_key(label): str(label) for label in templates["labels"]}
-    target = labels.get(_label_key(target), target)
-    candidate = None
-    if prediction is not None and prediction.status == "recognized" and prediction.matches_target is False:
-        candidate = labels.get(_label_key(prediction.predicted_sign))
-    compare = candidate is not None and candidate != target
-    result = detect_errors(sample, target, templates, include_metrics=compare)
-    if compare:
-        target_fit = _fit(result)
-        for component in result["components"].values():
-            component.pop("scoring_metrics", None)
-        if target_fit is not None:
-            other = detect_errors(sample, candidate, templates, use=GROUPS, include_metrics=True)
-            fit = _fit(other)
-            if (fit is not None and max(fit) <= MAX_CANDIDATE_RMSE
-                    and sum(target_fit) - sum(fit) >= len(GROUPS) * MIN_MARGIN):
-                return {"confusion": {"predicted_sign": prediction.predicted_sign,
-                                      "model_confidence": prediction.model_confidence}}
-    return {"error_detection": result}
+def _fit(sample, label, templates):
+    return template_fit(detect_errors(sample, label, templates, use=GROUPS, include_metrics=True))
+
+
+def confusion_confirmed(sample, target, target_templates, candidate, candidate_templates):
+    """True / False when both fits are measurable, otherwise None."""
+    if not (_has_label(target_templates, target) and _has_label(candidate_templates, candidate)):
+        return None
+    target_fit = _fit(sample, target, target_templates)
+    candidate_fit = _fit(sample, candidate, candidate_templates)
+    if target_fit is None or candidate_fit is None:
+        return None
+    return bool(
+        max(candidate_fit) <= MAX_CANDIDATE_RMSE
+        and sum(target_fit) - sum(candidate_fit) >= len(GROUPS) * MIN_MARGIN
+    )

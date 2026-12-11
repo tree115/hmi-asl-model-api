@@ -68,6 +68,8 @@ from errors.error_detection_dynamic import (
 from errors.error_detectionjz import SCHEMA_VERSION as JZ_SCHEMA_VERSION, detect_jz_errors, load_jz_templates
 from features.feature_extractionjz import TrackingError, extract_jz_features
 from errors.feature_sample import InsufficientHandDataError, make_feature_sample
+from errors.confusion import confusion_confirmed
+from features.suggestion import recommend_practice
 
 # có chỉnh sửa
 
@@ -488,6 +490,61 @@ class DynamicWordError:
                 detail={"code": "invalid_landmarks", "message": str(exc)},
             ) from exc
 
+        templates = DynamicWordError.templates_for(target)
+        try:
+            return detect_dynamic_errors(sample, target, templates)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "template_target_not_found",
+                    "message": f"No reference template for target {target!r}.",
+                },
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_features", "message": str(exc)},
+            ) from exc
+
+    @staticmethod
+    def has_template(target):
+        return DynamicWordError.template_path(word_template_key(target)).is_file()
+
+    @staticmethod
+    def confirm_confusion(frames, target, candidate, *, fps, image_width, image_height):
+        """True when the clip fits the classifier's word clearly better than the target.
+
+        Needs a calibrated template for both words; returns None when the check
+        cannot be made (no template, too little hand tracking, missing metrics).
+        """
+        target, candidate = word_template_key(target), word_template_key(candidate)
+        if target == candidate or not (
+            DynamicWordError.has_template(target) and DynamicWordError.has_template(candidate)
+        ):
+            return None
+        try:
+            sample = make_feature_sample(
+                np.asarray(frames, dtype=float),
+                fps=fps,
+                label=target,
+                image_width=image_width,
+                image_height=image_height,
+                schema_version=SCHEMA_VERSION_V2,
+                preprocess_options={"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7},
+            )
+            return confusion_confirmed(
+                sample,
+                target,
+                DynamicWordError.templates_for(target),
+                candidate,
+                DynamicWordError.templates_for(candidate),
+            )
+        except (InsufficientHandDataError, ValueError, KeyError, HTTPException):
+            return None
+
+    @staticmethod
+    def templates_for(target):
         path = DynamicWordError.template_path(target)
         if not path.is_file():
             if DynamicWordError.template_dir().is_dir():
@@ -529,22 +586,7 @@ class DynamicWordError:
                     "message": "Dynamic landmark error detection requires schema v2 templates.",
                 },
             )
-
-        try:
-            return detect_dynamic_errors(sample, target, templates)
-        except KeyError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "code": "template_target_not_found",
-                    "message": f"No reference template for target {target!r}.",
-                },
-            ) from exc
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "invalid_features", "message": str(exc)},
-            ) from exc
+        return templates
 
 
 # sửa thêm 3 hàm dưới đi từ file feature extraction
@@ -1573,6 +1615,7 @@ class WordFeedbackResponse(BaseModel):
     history_summary: list[HistorySummaryRow]
     detection: dict | None = None
     similar_sign: dict | None = None
+    practice_suggestion: dict | None = None
     feedback_version: str = FEEDBACK_VERSION
 
 
@@ -1604,6 +1647,57 @@ def _word_feedback_log_record(payload: WordFeedbackRequest, out: WordFeedbackRes
         "errors": [e.model_dump() for e in out.errors],
         "history": out.history,
     }
+
+
+def _word_looks_like(payload, canonical, display_target, pred_label, pred_score):
+    """Say "you are making word X" only when it is very likely true.
+
+    The classifier must be confident. When both words have a calibrated template,
+    the clip must also fit X's template clearly better than the target's
+    (Tuyền's confusion check); if that check disagrees or cannot run, say nothing.
+    """
+    if not pred_label or pred_score is None or pred_score < 0.6:
+        return None
+    confirmed = None
+    if DynamicWordError.has_template(canonical) and DynamicWordError.has_template(pred_label):
+        confirmed = DynamicWordError.confirm_confusion(
+            word_frame_points(payload.frames),
+            canonical,
+            pred_label,
+            fps=payload.fps,
+            image_width=payload.image_width,
+            image_height=payload.image_height,
+        )
+        if not confirmed:
+            return None
+    return {
+        "label": pred_label,
+        "confidence": round(float(pred_score), 3),
+        "template_confirmed": confirmed,
+        "message": f"Hình như bạn đang làm từ {pred_label}, chưa phải từ {display_target}.",
+    }
+
+
+def _word_failed_streak(history):
+    """Unsuccessful attempts in a row for this word.
+
+    An attempt failed when any component was wrong in it. ``wrong_streak`` cannot
+    be used: it restarts each time a component's feedback level goes up.
+    """
+    recents = [
+        item.get("recent") or []
+        for item in history.values()
+        if isinstance(item, dict)
+    ]
+    recents = [recent for recent in recents if recent]
+    if not recents:
+        return 0
+    streak = 0
+    for back in range(1, min(len(recent) for recent in recents) + 1):
+        if not any(recent[-back] == "wrong" for recent in recents):
+            break
+        streak += 1
+    return streak
 
 
 @app.post("/api/v1/ai/words/feedback", response_model=WordFeedbackResponse)
@@ -1797,15 +1891,7 @@ def word_feedback(payload: WordFeedbackRequest):
     else:
         source = diag["diagnosis_source"]
 
-    looks_like = (
-        None
-        if not pred_label or pred_score is None or pred_score < 0.6
-        else {
-            "label": pred_label,
-            "confidence": round(float(pred_score), 3),
-            "message": f"Hình như bạn đang làm từ {pred_label}, chưa phải từ {display_target}.",
-        }
-    )
+    looks_like = _word_looks_like(payload, canonical, display_target, pred_label, pred_score)
 
     initial_levels = word_initial_levels(detection, diag)
     out = evaluate_attempt(
@@ -1871,6 +1957,7 @@ def word_feedback(payload: WordFeedbackRequest):
         history_summary=out["history_summary"],
         detection=encoded_detection,
         similar_sign=looks_like,
+        practice_suggestion=recommend_practice(canonical, _word_failed_streak(out["history"])),
     )
     log_feedback(_word_feedback_log_record(payload, out_resp))
     return out_resp

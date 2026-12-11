@@ -1,22 +1,28 @@
-﻿"""Feature-based coaching for a curated pair. Call after the lesson retry threshold."""
+﻿"""Suggest a related or easier word after repeated unsuccessful attempts.
 
-from pathlib import Path
+Idea, word pairs and difficulty levels: Tuyền (features/suggestion.py on
+Tuyen-dynamic). Adapted to one template per word (models/word_templates) and
+given child-friendly Vietnamese messages. Pairs and levels are provisional.
+"""
+
 from functools import lru_cache
-import random
+from pathlib import Path
 
 import numpy as np
 
-from errors.feature_sample import make_feature_sample
-from features.landmark_extraction import extract_video_landmarks
-from features.feature_extraction import V2_CURVATURE_COLUMNS
+from features.feature_extraction_dynamic import V2_CURVATURE_COLUMNS
 
 
-ARCHIVE = Path(__file__).resolve().parents[1] / "dataset" / "template_metadata.npz"
+TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "models" / "word_templates"
+# Suggest from the 4th unsuccessful attempt in a row.
+FAILED_ATTEMPTS_THRESHOLD = 3
+
 PRACTICE_GROUPS = {
     "flat_hand": ("THANKYOU", "PLEASE", "HAPPY"),
     "chest_location": ("PLEASE", "HAPPY", "HUNGRY"),
     "near_mouth_or_chin": ("THANKYOU", "WATER"),
 }
+# target -> ((related word, what the two share), ...); the first is the main partner.
 SUGGESTIONS = {
     "PLEASE": (("HAPPY", "tay phẳng trên ngực"), ("HUNGRY", "cùng vùng ngực")),
     "HAPPY": (("PLEASE", "tay phẳng trên ngực"), ("HUNGRY", "cùng vùng ngực")),
@@ -30,118 +36,117 @@ SUGGESTIONS = {
     "AIRPLANE": (("BYE", "tay đưa ra xa"), ("THANKYOU", "tay đưa ra ngoài")),
 }
 ALIASES = {"PLANE": "AIRPLANE", "DONE": "FINISH", "THANK YOU": "THANKYOU"}
-# Editable lesson levels (1 = easy, 3 = hard). These are provisional.
+# Lesson levels (1 = easy, 3 = hard). Provisional.
 DIFFICULTY = {
     "HELLO": 1, "THANKYOU": 1, "BYE": 1, "PLEASE": 1,
     "HAPPY": 2, "HUNGRY": 2, "WATER": 2, "SAD": 2,
     "AIRPLANE": 3, "FINISH": 3,
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
-PREPROCESS_OPTIONS = {"max_gap": 8, "motion_threshold": 0.1, "max_missing_ratio": 0.7}
+FINGER_NAMES = {"thumb": "cái", "index": "trỏ", "middle": "giữa", "ring": "áp út", "pinky": "út"}
+PHASE_NAMES = {"start": "lúc đầu", "middle": "ở giữa", "end": "lúc cuối"}
 
-
-# Provisional settings for this pair, pending calibration on held-out signers.
+# Provisional settings for the finger comparison, pending held-out calibration.
 MIN_CLIPS = 3
 MIN_VALID_SIGNERS = 2
 SHARED_MAX = 0.5
 DIFFERENT_MIN = 1.5
 
 
-def extract_pretend_landmarks(video_path, *, image_mirrored=False):
-    """Extract raw MediaPipe landmarks from one PRETEND video."""
-    return extract_video_landmarks(video_path, image_mirrored=image_mirrored)
+def canonical(word):
+    key = str(word).strip().upper()
+    key = ALIASES.get(key, key)
+    return "".join(ch for ch in key if ch.isalnum())
 
 
-def extract_pretend_features(
-    video_path,
-    *,
-    signer_id=None,
-    target_frames=32,
-    image_mirrored=False,
-    preprocess_options=None,
-):
-    """Extract a schema-v2 feature sample from one PRETEND video.
-
-    The returned dictionary is directly compatible with ``build_dynamic_templates``.
-    """
-    frames, fps, width, height = extract_pretend_landmarks(
-        video_path, image_mirrored=image_mirrored
-    )
-    options = dict(PREPROCESS_OPTIONS)
-    options.update(preprocess_options or {})
-    return make_feature_sample(
-        frames,
-        fps,
-        "PRETEND",
-        signer_id=signer_id,
-        target_frames=target_frames,
-        preprocess_options=options,
-        image_width=width,
-        image_height=height,
-        schema_version=2,
-    )
-
-
-def recommend_practice(target, failed_attempts, threshold=3, *, archive_path=ARCHIVE):
-    """Compare dominant-hand finger curvature across three phases of both templates.
-
-    Prototype thresholds use pooled template standard deviations. A missing cue
-    means the templates did not support that explanation at these thresholds.
-    """
-    target = target.strip().upper()
-    target = ALIASES.get(target, target)
+def recommend_practice(target, failed_attempts, threshold=FAILED_ATTEMPTS_THRESHOLD, *,
+                       template_dir=TEMPLATE_DIR):
+    """Return a practice suggestion after more than ``threshold`` failed attempts, else None."""
+    target = canonical(target)
     if failed_attempts <= threshold:
         return None
     candidates = SUGGESTIONS.get(target)
     if candidates:
-        partner = candidates[0][0]
-        shared = difference = None
-        path = Path(archive_path)
-        if path.is_file():
-            shared, difference = _pair_hints(target, partner, path, path.stat().st_mtime_ns)
-        return {"target": target, "reason": "similar_sign",
-                "suggested_signs": [sign for sign, _ in candidates],
-                "suggestions": [{"sign": sign, "similarity": similarity}
-                                for sign, similarity in candidates],
-                "practice_features": [feature for feature, members in PRACTICE_GROUPS.items()
-                                      if target in members and partner in members],
-                "shared_feature": dict(shared) if shared else None,
-                "return_cue": dict(difference) if difference else None}
-    if target not in DIFFICULTY:
-        return None
-    easier = [sign for sign, level in DIFFICULTY.items() if level == 1 and level < DIFFICULTY[target]]
+        partner, similarity = candidates[0]
+        shared, difference = _pair_hints(target, partner, Path(template_dir))
+        message = f"Thử tập từ {partner} một chút nhé, hai từ giống nhau: {similarity}."
+        return {
+            "target": target,
+            "reason": "similar_sign",
+            "suggested_signs": [sign for sign, _ in candidates],
+            "suggestions": [{"sign": sign, "similarity": text} for sign, text in candidates],
+            "practice_features": [
+                feature for feature, members in PRACTICE_GROUPS.items()
+                if target in members and partner in members
+            ],
+            "shared_feature": shared,
+            "return_cue": difference,
+            "message": message,
+            "return_hint": _return_hint(target, difference),
+        }
+    level = DIFFICULTY.get(target)
+    easier = [sign for sign, value in DIFFICULTY.items()
+              if level is not None and value == 1 and value < level]
     if not easier:
         return None
-    warmup = random.choice(easier)
-    return {"target": target, "suggested_signs": [warmup], "reason": "easier_warmup",
-            "shared_feature": None, "return_cue": None}
+    # Deterministic: rotate through the easy words with the attempt count.
+    warmup = easier[failed_attempts % len(easier)]
+    return {
+        "target": target,
+        "reason": "easier_warmup",
+        "suggested_signs": [warmup],
+        "suggestions": [{"sign": warmup, "similarity": None}],
+        "practice_features": [],
+        "shared_feature": None,
+        "return_cue": None,
+        "message": f"Mình khởi động với từ {warmup} dễ hơn nhé, rồi quay lại từ {target}.",
+        "return_hint": None,
+    }
+
+
+def _return_hint(target, difference):
+    if not difference:
+        return None
+    action = "gập" if difference["direction"] == "more_curved" else "duỗi"
+    return (f"Khi quay lại từ {target}, nhớ {action} ngón "
+            f"{FINGER_NAMES[difference['finger']]} {PHASE_NAMES[difference['phase']]} nhé.")
+
+
+def _pair_hints(target, partner, template_dir):
+    paths = [template_dir / f"{target}.npz", template_dir / f"{partner}.npz"]
+    if not all(path.is_file() for path in paths):
+        return None, None
+    signature = tuple((str(path), path.stat().st_mtime_ns) for path in paths)
+    return _pair_hints_cached(signature)
 
 
 @lru_cache(maxsize=64)
-def _pair_hints(target, partner, archive_path, archive_revision):
-    with np.load(archive_path, allow_pickle=False) as archive:
-        if int(archive["schema_version"]) != 2:
-            raise ValueError("Expected a schema v2 dynamic template archive")
-        labels = [str(label).strip().upper() for label in archive["labels"]]
-        if target not in labels or partner not in labels or "sample_counts" not in archive:
-            return None, None
-        rows = [labels.index(target), labels.index(partner)]
-        if np.any(archive["sample_counts"][rows] < MIN_CLIPS):
-            return None, None
-        columns = V2_CURVATURE_COLUMNS[:5]
-        means = archive["means"][:, :, columns]
-        stds = archive["stds"][:, :, columns]
-        counts = archive["valid_counts"][:, :, columns]
-
-    return _compare_fingers(means[rows], stds[rows], counts[rows])
+def _pair_hints_cached(signature):
+    columns = V2_CURVATURE_COLUMNS[:5]
+    means, stds, counts = [], [], []
+    for path, _ in signature:
+        with np.load(path, allow_pickle=False) as archive:
+            if int(archive["schema_version"]) != 2 or "valid_counts" not in archive.files:
+                return None, None
+            if "sample_counts" in archive.files and archive["sample_counts"][0] < MIN_CLIPS:
+                return None, None
+            means.append(archive["means"][0][:, columns])
+            stds.append(archive["stds"][0][:, columns])
+            counts.append(archive["valid_counts"][0][:, columns])
+    if means[0].shape != means[1].shape:
+        return None, None
+    return _compare_fingers(np.stack(means), np.stack(stds), np.stack(counts))
 
 
 def _compare_fingers(means, stds, counts):
+    """Find a finger state both words share and one that tells them apart.
+
+    ``delta`` > 0 means the target's finger is more curved than the partner's.
+    """
     scale = np.sqrt(np.mean(stds ** 2, axis=0))
     valid = (counts >= MIN_VALID_SIGNERS).all(axis=0) & np.isfinite(means).all(axis=0)
     valid &= np.isfinite(scale) & (scale > 0)
-    delta = np.divide(means[0] - means[1], scale,
-                      out=np.zeros_like(scale), where=valid)
+    delta = np.divide(means[0] - means[1], scale, out=np.zeros_like(scale), where=valid)
     shared = difference = None
     phases = np.array_split(np.arange(scale.shape[0]), 3)
     best_gap = float("inf")
@@ -163,5 +168,4 @@ def _compare_fingers(means, stds, counts):
                 best_separation = separation
                 direction = "more_curved" if low > 0 else "less_curved"
                 difference = {"phase": phase, "finger": finger, "direction": direction}
-
     return shared, difference
