@@ -1,0 +1,52 @@
+{
+  "build_mode": "uncalibrated_reference_only",
+  "label": "Z",
+  "target_frames": 45,
+  "reference_count": 11,
+  "identified_signer_count": 1,
+  "reference_videos": [
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\380.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\383.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\384.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\385.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\388.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\390.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\392.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\393.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\394.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\395.avi",
+    "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\396.avi"
+  ],
+  "reference_errors": [
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\381.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\382.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\386.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\387.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\389.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    },
+    {
+      "video": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\video\\Z\\391.avi",
+      "error": "hand_tracking_gap_exceeds_3_frames"
+    }
+  ],
+  "preprocessing": {
+    "handedness": "auto",
+    "image_mirrored": false,
+    "coordinate_system": "unmirrored_image_axes"
+  },
+  "calibrated": false
+}

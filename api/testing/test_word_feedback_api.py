@@ -209,6 +209,55 @@ class WordFeedbackApiTests(unittest.TestCase):
             self.assertIn(val, ("ok", "warn", "error"))
         self.assertRegex(body["feedbacks"][0]["hint"], r"^[^\d]+$")
 
+    def test_other_word_is_named_only_when_templates_agree(self):
+        # THANKYOU clip practised as HELLO: classifier and both templates agree.
+        body = self.client.post("/api/v1/ai/words/feedback", json=_word_payload("hello")).json()
+        self.assertTrue(body["similar_sign"]["template_confirmed"])
+        self.assertIn("thank you", body["feedbacks"][0]["hint"])
+
+        # If the template check disagrees, do not tell the child it was another word.
+        original = m.DynamicWordError.confirm_confusion
+        m.DynamicWordError.confirm_confusion = staticmethod(lambda *a, **k: False)
+        try:
+            body = self.client.post(
+                "/api/v1/ai/words/feedback", json=_word_payload("hello")
+            ).json()
+        finally:
+            m.DynamicWordError.confirm_confusion = original
+        self.assertIsNone(body["similar_sign"])
+        self.assertNotIn("Hình như bạn đang làm từ", body["feedbacks"][0]["hint"])
+
+        # If the templates cannot measure the clip, keep the classifier-only rule.
+        m.DynamicWordError.confirm_confusion = staticmethod(lambda *a, **k: None)
+        try:
+            body = self.client.post(
+                "/api/v1/ai/words/feedback", json=_word_payload("hello")
+            ).json()
+        finally:
+            m.DynamicWordError.confirm_confusion = original
+        self.assertIsNone(body["similar_sign"]["template_confirmed"])
+        self.assertIn("thank you", body["feedbacks"][0]["hint"])
+
+    def test_practice_suggestion_after_repeated_failures(self):
+        history = {}
+        suggestions = []
+        for _ in range(5):
+            body = self.client.post(
+                "/api/v1/ai/words/feedback", json=_word_payload("hello", history=history)
+            ).json()
+            history = body["history"]
+            suggestions.append(body["practice_suggestion"])
+        self.assertIsNone(suggestions[0])
+        last = suggestions[-1]
+        self.assertIsNotNone(last)
+        self.assertEqual(last["suggested_signs"][0], "BYE")
+        self.assertNotRegex(last["message"], r"\d|%")
+
+        correct = self.client.post(
+            "/api/v1/ai/words/feedback", json=_word_payload("thank you")
+        ).json()
+        self.assertIsNone(correct.get("practice_suggestion"))
+
 
 if __name__ == "__main__":
     unittest.main()
