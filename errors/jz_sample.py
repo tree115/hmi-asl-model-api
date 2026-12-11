@@ -14,6 +14,7 @@ J template, pass the image root in place of MANIFEST and use --images-only
 """
 
 import argparse
+import hashlib
 import json
 import re
 from collections import Counter
@@ -146,7 +147,14 @@ def extract_video_features(
     image_mirrored=False,
 ):
     """Extract one video with the same decoder and feature pipeline as template training."""
-    landmarks, timestamps, options = _reference_landmarks(Path(path), label)
+    if handedness == "auto":
+        landmarks, timestamps, options = _read_video(path, collect_handedness=True)
+        votes = options.pop("hand_votes")
+        if votes["Left"] == votes["Right"]:
+            raise ValueError("ambiguous_reference_handedness")
+        handedness = "Left" if (votes["Left"] > votes["Right"]) == image_mirrored else "Right"
+    else:
+        landmarks, timestamps, options = _reference_landmarks(Path(path), label)
     return extract_jz_features(
         landmarks,
         timestamps,
@@ -199,6 +207,10 @@ def load_samples(manifest, target_frames=DEFAULT_TARGET_FRAMES, *, excluded_inpu
         raise ValueError("manifest must be a JSON list")
     samples = []
     seen = set()
+    fingerprints = {}
+    pending = [entry.get("path") for entry in entries if isinstance(entry, dict) and not entry.get("signer_id")]
+    if pending:
+        raise ValueError(f"Verified signer_id required for {len(pending)} clips: {pending}")
     for index, entry in enumerate(entries, 1):
         try:
             label = entry["label"].strip().upper()
@@ -210,7 +222,7 @@ def load_samples(manifest, target_frames=DEFAULT_TARGET_FRAMES, *, excluded_inpu
             if (
                 label not in (*_TARGETS, "I")
                 or not signer
-                or handedness not in ("Left", "Right")
+                or handedness not in ("Left", "Right", "Auto")
                 or not isinstance(image_mirrored, bool)
             ):
                 raise ValueError("expected a J/Z/I label, signer_id and Left/Right handedness")
@@ -219,14 +231,37 @@ def load_samples(manifest, target_frames=DEFAULT_TARGET_FRAMES, *, excluded_inpu
             if path in seen:
                 raise ValueError("clip path appears more than once")
             reader = _read_landmarks if path.suffix.lower() == ".json" else _read_video
-            landmarks, times, options = reader(path)
+            with path.open("rb") as source:
+                digest = hashlib.sha256()
+                for block in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(block)
+            fingerprint = digest.digest()
+            if fingerprint in fingerprints:
+                raise ValueError(f"duplicate content with {fingerprints[fingerprint]}")
+            fingerprints[fingerprint] = path
+            if handedness == "Auto":
+                if reader is not _read_video:
+                    raise ValueError("automatic handedness requires a video")
+                landmarks, times, options = _read_video(path, collect_handedness=True)
+                votes = options.pop("hand_votes")
+                if votes["Left"] == votes["Right"]:
+                    raise ValueError("ambiguous handedness; specify Left or Right")
+                handedness = "Left" if (votes["Left"] > votes["Right"]) == image_mirrored else "Right"
+            else:
+                landmarks, times, options = reader(path)
             if reader is _read_landmarks and "image_mirrored" not in entry:
                 image_mirrored = options.get("image_mirrored", False)
             options["image_mirrored"] = image_mirrored
-            features = extract_jz_features(
-                landmarks, times, target_frames=target_frames,
-                handedness=handedness, **options,
-            )
+            # Each candidate has its own signing fingertip and motion window.
+            # Keep the held-out clip's ground truth out of candidate extraction.
+            by_target = {
+                target: extract_jz_features(
+                    landmarks, times, label=target, target_frames=target_frames,
+                    handedness=handedness, **options,
+                )
+                for target in (("J",) if label == "I" else _TARGETS)
+            }
+            features = by_target["J" if label == "I" else label]
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
             raise ValueError(f"manifest entry {index}: {exc}") from exc
         seen.add(path)
@@ -234,7 +269,7 @@ def load_samples(manifest, target_frames=DEFAULT_TARGET_FRAMES, *, excluded_inpu
             "label": label, "signer_id": signer,
             "handedness": handedness,
             "image_mirrored": image_mirrored,
-            "clip": entry["path"], "features": features,
+            "clip": entry["path"], "features": features, "features_by_target": by_target,
         })
     return samples
 
@@ -256,7 +291,9 @@ def build_reference_template_from_directory(
     label = label.strip().upper() if isinstance(label, str) else label
     if label not in _TARGETS:
         raise ValueError("label must be J or Z")
-    if handedness is not None and handedness not in ("Left", "Right"):
+    if handedness == "auto" and image_directory is not None:
+        raise ValueError("automatic handedness requires video references")
+    if handedness is not None and handedness not in ("Left", "Right", "auto"):
         raise ValueError("handedness must be Left or Right")
     if not isinstance(image_mirrored, bool):
         raise ValueError("image_mirrored must be a boolean")
@@ -350,6 +387,9 @@ def build_reference_template_from_directory(
         templates, evaluation = train_and_evaluate(samples)
     else:
         templates = build_jz_templates(samples)
+    if directory is not None and (directory / "stroke_marks.json").is_file():
+        marks = json.loads((directory / "stroke_marks.json").read_text(encoding="utf-8-sig"))
+        templates["labels"][label]["stroke_marks"] = marks
     templates["preprocessing"] = {
         "handedness_normalized": handedness is not None,
         "coordinate_system": "unmirrored_image_axes",
@@ -394,8 +434,8 @@ def _weighted_quantile(rows, quantile):
 
 def _score_clip(sample, targets, templates):
     # The clip's ground truth stays outside the feature mapping.
-    features = {**sample["features"], "label": None}
-    return {target: detect_jz_errors(features, target, templates)["score"]
+    candidates = sample.get("features_by_target", {})
+    return {target: detect_jz_errors({**candidates.get(target, sample["features"]), "label": None}, target, templates)
             for target in targets}
 
 
@@ -415,8 +455,11 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
     if not positive:
         raise ValueError("At least one J or Z reference is required")
     eligible = {label for label, count in signer_counts.items() if count >= 2}
+    if not eligible:
+        raise ValueError("LOSO requires at least two verified signers for a target label")
 
     held_out = []
+    warning_rows = []
     for signer in sorted({s["signer_id"] for s in samples}):
         training = [s for s in positive if s["signer_id"] != signer]
         if not training or not eligible:
@@ -428,10 +471,16 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
             label = sample["label"]
             targets = ("J",) if label == "I" else _TARGETS
             targets = tuple(target for target in targets if target in eligible)
-            scores = _score_clip(sample, targets, templates)
+            results = _score_clip(sample, targets, templates)
+            scores = {target: result["score"] for target, result in results.items()
+                      if result.get("score") is not None}
+            if label in results:
+                result = results[label]
+                warning_rows.append((label, signer, result["status"],
+                                     {issue["kind"] for issue in result.get("learner_feedback") or []}))
             other = next((target for target in targets if target != label), None)
             preferred = (
-                other if label in scores and other and scores[other] > scores[label]
+                other if label in scores and other in scores and scores[other] > scores[label]
                 else None
             )
             for target, score in scores.items():
@@ -446,7 +495,8 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
         if target not in eligible:
             continue
         correct = [row for row in held_out if row["label"] == row["template"] == target]
-        thresholds[target] = _weighted_quantile(correct, positive_quantile)
+        if correct:
+            thresholds[target] = _weighted_quantile(correct, positive_quantile)
     comparisons = {}
     for label, target in (("J", "J"), ("Z", "Z"), ("J", "Z"), ("Z", "J"), ("I", "J")):
         rows = [row for row in held_out if row["label"] == label and row["template"] == target]
@@ -461,6 +511,17 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
 
     templates = build_jz_templates(positive)
     templates["score_thresholds"] = thresholds
+    rates = []
+    for label in sorted(eligible):
+        for fold in [*sorted({row[1] for row in warning_rows if row[0] == label}), None]:
+            rows = [row for row in warning_rows if row[0] == label and (fold is None or row[1] == fold)]
+            scored = [row for row in rows if row[2] == "ok"]
+            for kind in ("handshape", "orientation", "direction", "size", "rhythm"):
+                count = sum(kind in row[3] for row in scored)
+                rates.append({"label": label, "held_out_signer": fold, "warning_type": kind,
+                              "total_clips": len(rows), "scored_clips": len(scored),
+                              "retry_clips": len(rows) - len(scored), "clips_warned": count,
+                              "displayed_warning_rate": count / len(scored) if scored else None})
     report = {
         "evaluation": "leave_one_signer_out",
         "positive_quantile": positive_quantile,
@@ -468,6 +529,7 @@ def train_and_evaluate(samples, *, positive_quantile=0.10):
         "score_thresholds": thresholds,
         "comparisons": comparisons,
         "held_out_scores": held_out,
+        "warning_rates_by_type": rates,
     }
     return templates, report
 

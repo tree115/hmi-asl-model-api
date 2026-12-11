@@ -1,0 +1,195 @@
+{
+  "input": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\raw\\test\\J_test\\1.avi",
+  "input_type": "video",
+  "target_label": "J",
+  "template_cache": {
+    "path": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\jz_templates\\jz_planar_j_new.npz",
+    "available": true,
+    "reused": true,
+    "labels": [
+      "J"
+    ],
+    "preprocessing": {
+      "handedness_normalized": true,
+      "coordinate_system": "unmirrored_image_axes"
+    },
+    "training_report": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\dataset\\jz_templates\\jz_planar_j_new.report.json"
+  },
+  "detection": {
+    "label": "J",
+    "status": "ok",
+    "confidence": null,
+    "detector_version": "jz-1",
+    "learner_feedback": [],
+    "planar_reference_score": 100.0,
+    "score": 79.4,
+    "passed": null,
+    "error": {
+      "status": "needs_review",
+      "passed": null,
+      "issue_counts": {
+        "handshape": 1
+      },
+      "primary_issue": "i1",
+      "warnings": [
+        "tracking.interpolated",
+        "template.uncalibrated",
+        "template.insufficient_signers"
+      ]
+    },
+    "feedback_mode": "reference_only",
+    "reference_signer_count": 0,
+    "margin": null,
+    "closest_label": {
+      "label": "J",
+      "score": 79.4
+    },
+    "components": {
+      "handshape": {
+        "score": 79.8
+      },
+      "orientation": {
+        "score": 85.8
+      },
+      "trajectory": {
+        "score": 77.4
+      }
+    },
+    "primary_issue": "i1",
+    "issues": [
+      {
+        "code": "handshape.pinky_pip_angle_deviation",
+        "priority": 0.793,
+        "severity": "major",
+        "phase": "middle",
+        "input_frames": [
+          13,
+          15
+        ],
+        "params": {
+          "expected": 165.3095,
+          "actual": 119.4935,
+          "unit": "degree"
+        },
+        "cause_group": "handshape",
+        "template_step": 24,
+        "id": "i1"
+      }
+    ],
+    "strengths": [],
+    "measurements": {
+      "corner_count": 1,
+      "path_length_palm": 4.409209791449935,
+      "duration_seconds": 0.9,
+      "orientation_reference": "image_axes"
+    },
+    "quality": {
+      "coverage": {
+        "dominant_hand_present": 0.9375
+      },
+      "warnings": [
+        "tracking.interpolated",
+        "template.uncalibrated",
+        "template.insufficient_signers"
+      ]
+    }
+  },
+  "features": {
+    "version": "jz_dual_fingertip_trajectory_v5",
+    "preprocessing": {
+      "handedness": "Right",
+      "image_mirrored": false
+    },
+    "handshape_shape": [
+      45,
+      40
+    ],
+    "orientation_shape": [
+      45,
+      4
+    ],
+    "orientation_reference": "image",
+    "input_frames": [
+      2,
+      20
+    ],
+    "duration_seconds": 0.9,
+    "hand_coverage": 0.9375,
+    "interpolated_frames": 2,
+    "unobserved_frames": [
+      17,
+      18
+    ],
+    "movement": {
+      "index": {
+        "trajectory_shape": [
+          45,
+          2
+        ],
+        "corner_count": 4,
+        "path_length_palm": 2.5094830475676377,
+        "signed_turn_radians": -8.831263225963536,
+        "absolute_turn_radians": 9.047067670774638,
+        "endpoint": [
+          -0.19992231902908975,
+          -0.49825317923532664
+        ]
+      },
+      "pinky": {
+        "trajectory_shape": [
+          45,
+          2
+        ],
+        "corner_count": 1,
+        "path_length_palm": 4.409209791449935,
+        "signed_turn_radians": -7.787126137852669,
+        "absolute_turn_radians": 7.787126137852681,
+        "endpoint": [
+          1.0900041388587685,
+          0.6653849167658972
+        ]
+      }
+    }
+  },
+  "landmark_json": "D:\\thanhtuyen\\HCI\\model landmark dynamic\\hmi-asl-model-api\\testing\\test_JZ\\test_JZ_output\\J_1.error_detection.landmarks.json",
+  "scoring_window": {
+    "finger": "pinky",
+    "landmark_index": 20,
+    "input_frames": [
+      2,
+      20
+    ],
+    "timestamp_ms": [
+      100.0,
+      1000.0
+    ],
+    "frames_before": 2,
+    "frames_after": 11
+  },
+  "feedback": {
+    "label": "J",
+    "status": "ok",
+    "feedback_mode": "reference_only",
+    "score": 100.0,
+    "learner_feedback": [],
+    "quality": {
+      "coverage": {
+        "dominant_hand_present": 0.9375
+      },
+      "warnings": [
+        "tracking.interpolated",
+        "template.uncalibrated",
+        "template.insufficient_signers"
+      ]
+    }
+  },
+  "timing_review": {
+    "reference_steps": [
+      0,
+      25,
+      44
+    ],
+    "reference_step_count": 45,
+    "displayed_rhythm_warnings": []
+  }
+}
